@@ -1,8 +1,26 @@
 import { createHash } from 'node:crypto'
-import type { Page } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 import { mockNotificationReads } from './notification-read-fixture'
 
 type SnapshotPayload = Record<string, any>
+
+// Match the RPC's per-account transaction lock across pages in one context.
+const snapshotLocks = new WeakMap<BrowserContext, Map<string, Promise<void>>>()
+async function withSnapshotLock(page: Page, owner: string, action: () => Promise<void>) {
+  const context = page.context()
+  const locks = snapshotLocks.get(context) ?? new Map<string, Promise<void>>()
+  snapshotLocks.set(context, locks)
+  const previous = locks.get(owner) ?? Promise.resolve()
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  locks.set(owner, pending)
+  await previous
+  try { await action() }
+  finally {
+    release()
+    if (locks.get(owner) === pending) locks.delete(owner)
+  }
+}
 
 const expenseCategories = [
   ['food', 'Makan & Minum', 'restaurant'],
@@ -152,9 +170,12 @@ async function mirrorPayload(page: Page, payload: SnapshotPayload, owner: string
 }
 
 export async function mockFinanceApi(page: Page, owner: string) {
+  // External fonts must not block navigation in API-isolated finance tests.
+  await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }))
+  await page.route('https://fonts.gstatic.com/**', route => route.abort())
   await mockNotificationReads(page)
   const receipts = new Map<string, Buffer>()
-  await page.route('**/rest/v1/rpc/get_finance_snapshot', async route => {
+  await page.route('**/rest/v1/rpc/get_finance_snapshot', route => withSnapshotLock(page, owner, async () => {
     try {
       const raw = await legacyRaw(page, owner)
       const snapshot = wireFromLegacy(raw, owner)
@@ -165,12 +186,14 @@ export async function mockFinanceApi(page: Page, owner: string) {
     } catch {
       await route.fulfill({ status: 500, json: { message: 'Catatan di browser belum bisa dibaca.' } })
     }
-  })
-  await page.route('**/rest/v1/rpc/replace_finance_snapshot', async route => {
+  }))
+  await page.route('**/rest/v1/rpc/replace_finance_snapshot', route => withSnapshotLock(page, owner, async () => {
     const body = route.request().postDataJSON()
     const payload = body.payload as SnapshotPayload
     if (!payload || !payload._meta?.expected_fingerprint) { await route.fulfill({ status: 400, json: { message: 'RPC requires payload and fingerprint' } }); return }
-    const current = withFingerprint(wireFromLegacy(await legacyRaw(page, owner), owner))
+    let current: SnapshotPayload
+    try { current = withFingerprint(wireFromLegacy(await legacyRaw(page, owner), owner)) }
+    catch { await route.fulfill({ status: 500, json: { message: 'Catatan di browser belum bisa dibaca.' } }); return }
     if (payload._meta.expected_fingerprint !== current._meta.fingerprint) { await route.fulfill({ status: 409, json: { code: '40001', message: 'Cloud changed' } }); return }
     try {
       await mirrorPayload(page, payload, owner, receipts)
@@ -184,7 +207,7 @@ export async function mockFinanceApi(page: Page, owner: string) {
     } catch {
       await route.fulfill({ status: 500, json: { message: 'Perubahan belum tersimpan.' } })
     }
-  })
+  }))
   await page.route('**/storage/v1/object/receipts/**', async route => {
     const url = new URL(route.request().url())
     const marker = '/storage/v1/object/receipts/'

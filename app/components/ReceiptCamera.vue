@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import BaseModal from './BaseModal.vue'
 const emit = defineEmits<{ captured: [file: File]; chooseFile: [] }>()
-const dialog = ref<HTMLDialogElement | null>(null)
+const dialog = ref<InstanceType<typeof BaseModal> | null>(null)
 const video = ref<HTMLVideoElement | null>(null)
 const starting = ref(false)
 const capturing = ref(false)
@@ -167,7 +168,7 @@ defineExpose({ open, close })
 </script>
 
 <template>
-  <dialog ref="dialog" class="receipt-camera" aria-label="Kamera struk" @keydown="handleKeys" @cancel.stop.prevent>
+  <BaseModal ref="dialog" class="receipt-camera" aria-label="Kamera struk" @keydown="handleKeys">
     <header>
       <div><h2>Ambil foto struk</h2><p>Posisikan seluruh struk agar terlihat jelas.</p></div>
       <button type="button" class="camera-close" aria-label="Tutup kamera" autofocus @click="close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
@@ -190,11 +191,11 @@ defineExpose({ open, close })
       <button type="button" class="capture-photo" :disabled="!ready || starting || capturing" @click="capture"><span class="material-symbols-outlined" aria-hidden="true">photo_camera</span>{{ capturing ? 'Mengambil foto...' : 'Jepret foto' }}</button>
       <p>Hasil foto langsung ditampilkan di catatanmu.</p>
     </footer>
-  </dialog>
+  </BaseModal>
 </template>
 
 <style scoped>
-.receipt-camera { width: min(44rem, calc(100% - 2rem)); max-width: calc(100% - 2rem); max-height: 94dvh; margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 1.2rem; color: var(--ink); background: var(--surface); font: inherit; box-shadow: 0 24px 80px rgb(0 0 0 / 30%); }
+.receipt-camera { margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 1.2rem; color: var(--ink); background: var(--surface); font: inherit; box-shadow: 0 24px 80px rgb(0 0 0 / 30%); }
 .receipt-camera[open] { display: flex; flex-direction: column; }
 .receipt-camera::backdrop { background: rgb(9 22 19 / 75%); backdrop-filter: blur(5px); }
 header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: .75rem; padding: 1.1rem; border-bottom: 1px solid var(--line); }
@@ -230,6 +231,6 @@ footer p { width: 100%; margin: 0; color: var(--muted); font-size: .68rem; text-
   .camera-live { left: 50%; transform: translateX(-50%); white-space: nowrap; }
   html.theme-dark .capture-photo { color: #fff; background: var(--teal); }
 }
-@media (max-width: 639px) { .receipt-camera { width: calc(100% - 1rem); max-width: calc(100% - 1rem); } header, footer { padding: .85rem; } .camera-content { padding: .75rem; } }
+@media (max-width: 639px) { .receipt-camera { --modal-gutter: 1rem; } header, footer { padding: .85rem; } .camera-content { padding: .75rem; } }
 </style>
 

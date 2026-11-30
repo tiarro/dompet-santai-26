@@ -1,7 +1,8 @@
 // Real Supabase/Edge/Push check. All accounts are temporary and removed finally.
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { resolve, sep } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import { chromium, expect } from '@playwright/test'
 
@@ -11,7 +12,9 @@ const key = process.env.NUXT_PUBLIC_SUPABASE_KEY || process.env.SUPABASE_KEY || 
 const options = { auth: { persistSession: false, autoRefreshToken: false } }
 const admin = createClient(url, process.env.SUPABASE_SECRET_KEY, options)
 const users = []
-let browser, stage = 'initialize'
+let context, profileDirectory, stage = 'initialize'
+const profileRoot = resolve('.cache/web-push')
+const report = { checkedAt: new Date().toISOString(), browser: process.env.PUSH_BROWSER || 'chrome', persistentProfile: true, apiIsolation: false, testNotification: false, scheduledNotification: false, registrationError: null }
 function check(error) { if (error) throw Object.assign(new Error('Live push verification failed: ' + stage), { code: error.code, status: error.status }) }
 async function account() {
   const email = 'web-push-' + randomUUID() + '@example.invalid', password = randomBytes(30).toString('base64url')
@@ -35,10 +38,12 @@ try {
   assert.equal((await a.client.rpc('claim_due_note_push')).error?.code, '42501')
   console.log('PASS live: function configured, authenticated status, server-only claim')
   stage = 'browser registration'
-  browser = await chromium.launch({ channel: process.env.PUSH_BROWSER || 'chrome', headless: true,
+  await mkdir(profileRoot, { recursive: true })
+  profileDirectory = await mkdtemp(resolve(profileRoot, 'verification-profile-'))
+  // Push service registration requires a normal profile rather than an incognito context.
+  context = await chromium.launchPersistentContext(profileDirectory, { channel: report.browser, headless: process.env.PUSH_HEADLESS !== 'false', permissions: ['notifications'],
     ignoreDefaultArgs: ['--disable-background-networking', '--disable-component-update'] })
-  const context = await browser.newContext({ permissions: ['notifications'] })
-  const page = await context.newPage()
+  const page = context.pages()[0] ?? await context.newPage()
   await page.goto('http://localhost:3000/offline.html')
   const registered = await page.evaluate(async ({ publicKey, owner }) => {
     await navigator.serviceWorker.register('/push-sw.js', { scope: '/' })
@@ -57,6 +62,7 @@ try {
     } catch (error) { return { browserRegistrationError: error.name } }
   }, { publicKey: config.publicKey, owner: a.id })
   if (!registered.subscription) {
+    report.registrationError = registered.browserRegistrationError
     console.log('UNVERIFIED real push delivery: browser push-service registration unavailable (' + registered.browserRegistrationError + ')')
     // Verify live RLS and handlers with a deliberately inert, unsent endpoint.
     // This is API validation, not a claim of real push-service delivery.
@@ -74,6 +80,7 @@ try {
     await invoke(b.client, 'unsubscribe', { endpoint: inert.subscription.endpoint })
     assert.equal((await invoke(a.client, 'status', { endpoint: inert.subscription.endpoint })).enabled, true)
     await invoke(a.client, 'unsubscribe', { endpoint: inert.subscription.endpoint })
+    report.apiIsolation = true
     console.log('PASS live API only: subscribe/status/unsubscribe and RLS with inert endpoint (no push sent)')
   } else {
     stage = 'subscribe with account ownership and RLS'
@@ -83,10 +90,12 @@ try {
     assert.equal((await b.client.from('push_subscriptions').select('*').eq('user_id', a.id)).data.length, 0)
     await invoke(b.client, 'unsubscribe', { endpoint: registered.subscription.endpoint })
     assert.equal((await invoke(a.client, 'status', { endpoint: registered.subscription.endpoint })).enabled, true)
+    report.apiIsolation = true
     console.log('PASS live: browser subscription, account-bound status/delete and cross-account RLS')
     stage = 'send real notification'
     await invoke(a.client, 'test', { endpoint: registered.subscription.endpoint })
     await expect.poll(() => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).length), { timeout: 30000 }).toBe(1)
+    report.testNotification = true
     console.log('PASS live: encrypted Web Push accepted and notification visible in the real browser worker')
     // Keep only a static document open. No app timer or frontend scheduler runs.
     stage = 'server schedule while app closed'
@@ -100,6 +109,7 @@ try {
     }, { timeout: 85000, intervals: [5000] }).toBe(true)
     const visible = await page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map(n => n.tag))
     assert.ok(visible.some(tag => tag.startsWith('dompet-santai-notes-') && !tag.endsWith('test')))
+    report.scheduledNotification = true
     console.log('PASS live: cron sent daily reminder and worker displayed it without the app running')
     stage = 'unsubscribe'
     await invoke(a.client, 'unsubscribe', { endpoint: registered.subscription.endpoint })
@@ -108,19 +118,24 @@ try {
   stage = 'cron authorization'
   const invalid = await admin.functions.invoke('daily-reminders', { body: { action: 'dispatch' }, headers: { 'x-cron-secret': 'invalid' } })
   assert.equal(invalid.error?.context?.status, 401)
-  const secrets = Object.fromEntries((await readFile('.cache/web-push/secrets.env', 'utf8')).trim().split('\n').map(line => line.split(/=(.*)/s).slice(0, 2)))
-  const valid = await admin.functions.invoke('daily-reminders', { body: { action: 'dispatch' }, headers: { 'x-cron-secret': secrets.PUSH_CRON_SECRET } })
-  check(valid.error)
-  assert.equal(typeof valid.data.claimed, 'number')
-  console.log('PASS live: cron secret enforced and real dispatcher completes')
+  // Never manually dispatch reminders for other accounts during a verification run.
+  console.log('PASS live: invalid cron secret rejected; delivery is observed only for the temporary account')
+  if (!report.testNotification || !report.scheduledNotification) process.exitCode = 2
 } catch (error) {
   console.error(JSON.stringify({ stage, name: error.name, code: error.code, status: error.status }))
   process.exitCode = 1
 } finally {
-  await browser?.close()
+  await context?.close().catch(() => {})
   for (const id of users) {
     const result = await admin.auth.admin.deleteUser(id)
     if (result.error) { console.error('Temporary user cleanup failed'); process.exitCode = 1 }
   }
+  if (profileDirectory) {
+    const target = resolve(profileDirectory)
+    if (!target.startsWith(profileRoot + sep) || !target.slice(profileRoot.length + 1).startsWith('verification-profile-')) throw new Error('Unexpected test profile cleanup target')
+    await rm(target, { recursive: true, force: true })
+  }
+  await mkdir('.cache/verification', { recursive: true })
+  await writeFile('.cache/verification/web-push-result.json', JSON.stringify({ ...report, result: process.exitCode === 1 ? 'failed' : report.testNotification && report.scheduledNotification ? 'passed' : 'partial' }, null, 2))
   console.log('Temporary Web Push test accounts cleaned up.')
 }

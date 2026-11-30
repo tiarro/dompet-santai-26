@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getAccountBalances, openingWalletTotal, isNoteDraft, localDate, readNotes, summarizeNotes, validNoteDate, type MoneyNote } from '../../app/utils/notes'
+import { getAccountBalances, isNoteDraft, localDate, readNotes, summarizeNotes, validNoteDate, type MoneyNote } from '../../app/utils/notes'
 
 const expense: MoneyNote = {
   id: 'note-1', type: 'expense', amount: 25000, category: 'food', account: 'cash',
@@ -43,18 +43,25 @@ describe('money notes', () => {
 
 
 it('calculates each wallet independently and keeps their total consistent with the dashboard', () => {
+  const openings = { cash: 450000, bank: 6500000, ewallet: 1500000, savings: 0 }
   const notes: MoneyNote[] = [
     expense,
     { ...expense, id: '2', account: 'bank', type: 'income', category: 'salary', amount: 100000, date: '2026-09-01' },
     { ...expense, id: '3', account: 'ewallet', amount: 50000 },
     { ...expense, id: '4', account: 'cash', amount: 999999, date: '2099-01-01' },
   ]
-  const balances = getAccountBalances(notes, '2026-10-05')
+  const balances = getAccountBalances(notes, '2026-10-05', [], openings)
   expect(balances).toEqual({ cash: 425000, bank: 6600000, ewallet: 1450000, savings: 0 })
   expect(Object.values(balances).reduce((sum, amount) => sum + amount, 0))
-    .toBe(openingWalletTotal + summarizeNotes(notes, '2026-10-05').net)
-  expect(getAccountBalances([], '2026-10-05').cash).toBe(450000)
-  expect(getAccountBalances([{ ...expense, amount: 450000 }], '2026-10-05').cash).toBe(0)
+    .toBe(Object.values(openings).reduce((sum, amount) => sum + amount, 0) + summarizeNotes(notes, '2026-10-05').net)
+  expect(getAccountBalances([], '2026-10-05', [], openings).cash).toBe(450000)
+  expect(getAccountBalances([{ ...expense, amount: 450000 }], '2026-10-05', [], openings).cash).toBe(0)
+})
+
+it('starts all wallets at zero until the user provides balances or records income', () => {
+  expect(getAccountBalances([], '2026-10-05')).toEqual({ cash: 0, bank: 0, ewallet: 0, savings: 0 })
+  const income: MoneyNote = { ...expense, type: 'income', category: 'salary', amount: 100000 }
+  expect(getAccountBalances([income], '2026-10-05').cash).toBe(100000)
 })
 
 it('keeps old notes compatible and only accepts bounded JPEG receipt attachments', () => {

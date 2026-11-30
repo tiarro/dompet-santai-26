@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { maxNoteAmount } from '~/utils/notes'
 const route = useRoute()
 const activeStep = computed(() => route.query.step === '3' ? 3 : route.query.step === '2' ? 2 : 1)
 const backTarget = computed(() => activeStep.value === 3 ? '/onboarding?step=2' : activeStep.value === 2 ? '/onboarding' : '/login')
@@ -11,10 +12,21 @@ const completing = ref(false)
 const completionError = ref('')
 async function completeOnboarding() {
   if (completing.value) return
+  if (!draft.value.nickname.trim() || !goals.some(goal => goal.value === draft.value.goal)) {
+    await navigateTo('/onboarding')
+    attempted.value = true
+    return
+  }
+  const balance = balanceValue.value
+  if (balance === null || finances.value.accounts.length === 0) {
+    await navigateTo({ path: '/onboarding', query: { step: '2' } })
+    attempted.value = true
+    return
+  }
   completing.value = true
   completionError.value = ''
   try {
-    await cloud.saveOnboarding({ username: draft.value.nickname.trim(), goal: draft.value.goal, payday: finances.value.payday, balance: balanceValue.value ?? 0, accounts: finances.value.accounts })
+    await cloud.saveOnboarding({ username: draft.value.nickname.trim(), goal: draft.value.goal, payday: finances.value.payday, balance, accounts: finances.value.accounts })
     await navigateTo('/')
   } catch (reason) {
     completionError.value = reason instanceof Error ? reason.message : 'Onboarding belum tersimpan. Coba lagi.'
@@ -44,10 +56,10 @@ const nameError = computed(() => attempted.value && !draft.value.nickname.trim()
 const goalError = computed(() => attempted.value && !draft.value.goal)
 const balanceValue = computed(() => {
   const text = finances.value.balance.trim()
-  if (!text) return 0
+  if (!text) return null
   if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(text)) return null
   const value = Number(text.replaceAll('.', ''))
-  return Number.isSafeInteger(value) && value <= 999_999_999_999_999 ? value : null
+  return Number.isSafeInteger(value) && value <= maxNoteAmount ? value : null
 })
 const balanceError = computed(() => attempted.value && balanceValue.value === null)
 const accountsError = computed(() => attempted.value && finances.value.accounts.length === 0)
@@ -166,15 +178,15 @@ async function continueOnboarding() {
             <div class="question-heading">
               <span class="question-icon material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>
               <div>
-                <h2 id="balance-heading"><label for="onboarding-balance">Berapa total uangmu sekarang?</label></h2>
-                <p id="balance-help">Gabungan dari semua tempat kamu simpan uang saat ini.</p>
+                <h2 id="balance-heading"><label for="onboarding-balance">Berapa saldo awal yang ingin dicatat?</label></h2>
+                <p id="balance-help">Isi total saldo saat ini, atau masukkan 0 untuk mulai mencatat dari nol.</p>
               </div>
             </div>
             <div class="balance-field" :class="{ 'balance-field--invalid': balanceError }">
               <span id="balance-currency">Rp</span>
-              <input id="onboarding-balance" ref="balanceInput" v-model="finances.balance" name="balance" title="Masukkan rupiah bulat mulai dari 0, maksimal 15 digit." type="text" inputmode="numeric" maxlength="25" placeholder="0" autocomplete="off" :aria-invalid="balanceError" :aria-describedby="balanceError ? 'balance-currency balance-help balance-error' : 'balance-currency balance-help'" @blur="formatBalance" />
+              <input id="onboarding-balance" ref="balanceInput" v-model="finances.balance" name="balance" title="Masukkan rupiah bulat dari 0 hingga 999.999.999.999." type="text" inputmode="numeric" maxlength="25" placeholder="Masukkan saldo atau 0" autocomplete="off" :aria-invalid="balanceError" :aria-describedby="balanceError ? 'balance-currency balance-help balance-error' : 'balance-currency balance-help'" @blur="formatBalance" />
             </div>
-            <p v-if="balanceError" id="balance-error" class="field-error" role="alert">Nominal tidak valid.</p>
+            <p v-if="balanceError" id="balance-error" class="field-error" role="alert">Masukkan saldo awal yang valid, atau isi 0 untuk mulai dari nol.</p>
           </section>
           <section class="question-card accounts-card" aria-labelledby="accounts-heading">
             <div class="question-heading">

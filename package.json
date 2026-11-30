@@ -17,9 +17,11 @@
     "test:sql:notifications": "node test/sql/notification-reads.cjs",
     "test:sql:push": "node test/sql/web-push.cjs",
     "test:live:push": "node test/integration/web-push.mjs",
+    "test:live:password-reset": "node test/integration/password-reset.mjs",
     "test:live:notifications": "node test/integration/notification-reads.mjs",
     "test:unit:watch": "vitest --config vitest.config.ts",
     "test:e2e": "playwright test",
+    "test:e2e:pwa": "playwright test --config playwright.pwa.config.ts",
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {

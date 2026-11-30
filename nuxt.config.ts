@@ -1,4 +1,7 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
@@ -45,8 +48,13 @@ export default defineNuxtConfig({
     // root so the PWA module must resolve one level up.
     srcDir: '../service-worker',
     filename: 'sw.ts',
-    includeAssets: ['offline.html', 'pwa.svg'],
+    includeAssets: ['pwa.svg', 'avatar-default.svg', 'favicon.ico'],
     injectManifest: {
+      // Include public assets explicitly so the navigation fallback is precached.
+      additionalManifestEntries: [{
+        url: '/offline.html',
+        revision: createHash('sha256').update(readFileSync(new URL('./public/offline.html', import.meta.url))).digest('hex'),
+      }],
       globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
       // OCR is loaded on demand, rather than downloading every engine variant
       // during PWA installation. These files contain no account data.

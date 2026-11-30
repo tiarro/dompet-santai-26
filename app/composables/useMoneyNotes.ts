@@ -1,6 +1,7 @@
 import { defaultCategories, type CategoryCatalog } from '~/utils/categories'
 import { getSpendableBalances, isNoteDraft, localDate, reviseNote, type MoneyNote, type NoteDraft, type WalletTransfer } from '~/utils/notes'
 import { useCloudFinance } from './useCloudFinance'
+import { validateSettings } from '~/utils/settings'
 
 export function useMoneyNotes(getCategories: () => CategoryCatalog = () => defaultCategories) {
   const cloud = useCloudFinance()
@@ -46,6 +47,7 @@ export function useMoneyNotes(getCategories: () => CategoryCatalog = () => defau
     if (!isNoteDraft(draft, getCategories()) || draft.date > today.value) throw new Error('Periksa kembali nominal, kategori, rekening, dan tanggal catatan.')
     const current = notes.value
     const next = reviseNote(current, original, { ...draft, description: draft.description.trim() }, today.value, getCategories(), transfers.value, openings.value)
+    validateSettings(settings.value, next, cloud.data.value.budgets, cloud.data.value.savings, today.value)
     await cloud.save({ ...cloud.data.value, notes: next })
     return next.find(note => note.id === original.id)!
   }
@@ -57,6 +59,7 @@ export function useMoneyNotes(getCategories: () => CategoryCatalog = () => defau
     if (!target) throw new Error('Catatan tidak ditemukan. Periksa riwayat kembali.')
     const current = notes.value
     const next = reviseNote(current, target, null, today.value, getCategories(), transfers.value, openings.value)
+    validateSettings(settings.value, next, cloud.data.value.budgets, cloud.data.value.savings, today.value)
     await cloud.save({ ...cloud.data.value, notes: next })
   }
 
@@ -64,5 +67,5 @@ export function useMoneyNotes(getCategories: () => CategoryCatalog = () => defau
   onMounted(() => { timer = setInterval(() => { today.value = localDate() }, 60_000) })
   onBeforeUnmount(() => clearInterval(timer))
 
-  return { notes, transfers, balances, openings, settings, ready, storageError, today, save, update, remove }
+  return { notes, transfers, balances, openings, settings, ready, storageError, today, save, update, remove, readOnlyOffline: cloud.readOnlyOffline }
 }

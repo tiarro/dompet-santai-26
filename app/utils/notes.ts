@@ -21,14 +21,11 @@ export interface MoneyNote {
 export type NoteDraft = Omit<MoneyNote, 'id' | 'createdAt'>
 
 export const noteAccounts = [
-  { id: 'cash', label: 'Tunai', icon: 'payments', openingBalance: 450_000 },
-  { id: 'bank', label: 'Bank', icon: 'account_balance', openingBalance: 6_500_000 },
-  { id: 'ewallet', label: 'E-Wallet', icon: 'account_balance_wallet', openingBalance: 1_500_000 },
+  { id: 'cash', label: 'Tunai', icon: 'payments', openingBalance: 0 },
+  { id: 'bank', label: 'Bank', icon: 'account_balance', openingBalance: 0 },
+  { id: 'ewallet', label: 'E-Wallet', icon: 'account_balance_wallet', openingBalance: 0 },
   { id: 'savings', label: 'Tabungan', icon: 'savings', openingBalance: 0 },
 ]
-// The existing demo total is split between wallets; these are not connected bank balances.
-export const openingWalletTotal = noteAccounts.reduce((total, account) => total + account.openingBalance, 0)
-
 export function getAccountBalances(notes: MoneyNote[], today: string, transfers: WalletTransfer[] = [], openings?: Record<string, number>): Record<string, number> {
   const balances = Object.fromEntries(noteAccounts.map(account => [account.id, openings?.[account.id] ?? account.openingBalance]))
   for (const note of notes) {

@@ -42,7 +42,9 @@ export function useWebPush() {
       publicKey.value = result.publicKey || ''
       enabled.value = !!result.enabled && permission.value === 'granted'
       if (enabled.value && registration) {
-        await setPushOwner(registration, user.value?.sub || '')
+        const activeRegistration = await pushRegistration(true)
+        if (!activeRegistration) throw new Error('Notifikasi perangkat belum siap. Muat ulang halaman lalu coba lagi.')
+        await setPushOwner(activeRegistration, user.value?.sub || '')
         localStorage.setItem(pushOwnerKey, user.value?.sub || '')
         if (subscription && result.timezone !== timezone.value) {
           await invoke('subscribe', { subscription: subscription.toJSON(), timezone: timezone.value })

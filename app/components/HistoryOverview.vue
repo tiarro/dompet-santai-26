@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import BaseModal from './BaseModal.vue'
 import { filterHistory, groupHistory, historyRange, historyTotals, validHistoryRange, type HistoryPeriod } from '~/utils/history'
 import { localDate, noteAccounts, noteFingerprint, type MoneyNote, type NoteType } from '~/utils/notes'
 import type { CategoryCatalog } from '~/utils/categories'
 import { formatRupiah } from '~/utils/currency'
+import { transactionReportCsv } from '~/utils/reports'
 import ReceiptViewer from './ReceiptViewer.vue'
 const props = defineProps<{
   notes: MoneyNote[]; catalog: CategoryCatalog; today: string; ready: boolean; error: string
@@ -28,6 +30,16 @@ const groups = computed(() => groupHistory(filtered.value.slice(0, visibleCount.
 const categoryOptions = computed(() => (['expense', 'income'] as const).flatMap(kind =>
   !type.value || type.value === kind ? props.catalog[kind].map(item => ({ value: kind + ':' + item.id, label: item.label + ' (' + (kind === 'expense' ? 'Pengeluaran' : 'Pemasukan') + ')' })) : []))
 const periodLabels = { 'this-month': 'Bulan ini', 'last-month': 'Bulan sebelumnya', custom: 'Rentang tanggal', all: 'Semua tanggal' }
+function downloadCsv() {
+  if (!filtered.value.length || !rangeValid.value) return
+  const blob = new Blob([transactionReportCsv(filtered.value, props.catalog)], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `laporan-transaksi-${range.value.from}-${range.value.to}.csv`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 const activeFilters = computed(() => [
   ...(period.value !== 'this-month' ? [{ key: 'period', label: periodLabels[period.value] + (period.value === 'custom' ? ': ' + from.value + ' - ' + to.value : '') }] : []),
   ...(query.value ? [{ key: 'query', label: 'Cari: ' + query.value }] : []),
@@ -63,7 +75,7 @@ function dateLabel(date: string) {
 function fullDate(date: string) {
   return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(date + 'T12:00:00'))
 }
-const detailDialog = ref<HTMLDialogElement | null>(null)
+const detailDialog = ref<InstanceType<typeof BaseModal> | null>(null)
 const receiptViewer = ref<InstanceType<typeof ReceiptViewer> | null>(null)
 const detail = ref<MoneyNote | null>(null)
 const confirmDelete = ref(false)
@@ -153,7 +165,7 @@ defineExpose({ afterUpdate, close: () => closeDetail(false) })
         <article><span>Selisih</span><strong :class="{ negative: totals.net < 0 }">{{ totals.net < 0 ? '\u2212' : '' }}{{ formatRupiah(Math.abs(totals.net)) }}</strong><small>Pemasukan dikurangi pengeluaran</small></article>
       </div>
       <p class="summary-caption">Ringkasan mengikuti periode, pencarian, dan filter aktif. Selisih berbeda dari saldo dompet.</p>
-      <div class="list-heading"><h3>Daftar transaksi</h3><span>{{ filtered.length }} catatan</span></div>
+      <div class="list-heading"><div><h3>Daftar transaksi</h3><span>{{ filtered.length }} catatan</span></div><button v-if="filtered.length" type="button" class="secondary export-csv" @click="downloadCsv"><span class="material-symbols-outlined" aria-hidden="true">download</span>Unduh CSV</button></div>
       <template v-if="filtered.length">
         <section v-for="group in groups" :key="group.date" class="history-group"><h4>{{ dateLabel(group.date) }}</h4><ul>
           <li v-for="note in group.notes" :key="note.id">
@@ -169,7 +181,7 @@ defineExpose({ afterUpdate, close: () => closeDetail(false) })
       </template>
       <div v-else class="history-empty"><span class="material-symbols-outlined" aria-hidden="true">{{ notes.length ? 'search_off' : 'history' }}</span><h3>{{ notes.length ? 'Tidak ada transaksi yang cocok' : 'Belum ada riwayat' }}</h3><p>{{ notes.length ? 'Coba periode lain atau reset filter untuk melihat catatanmu.' : 'Mulai dari satu catatan pemasukan atau pengeluaran.' }}</p><button v-if="notes.length" class="secondary" @click="resetFilters">Reset Filter</button><button v-else class="primary" @click="emit('add')">Tambah Catatan</button></div>
     </template>
-    <dialog ref="detailDialog" class="history-detail" aria-label="Detail Transaksi" @cancel.stop.prevent>
+    <BaseModal ref="detailDialog" class="history-detail" aria-label="Detail Transaksi">
       <template v-if="detail">
         <header class="detail-header"><h2>Detail Transaksi</h2><button class="icon-button" aria-label="Tutup detail transaksi" autofocus @click="closeDetail()"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></header>
         <p class="detail-kind">{{ detail.type === 'income' ? 'Pemasukan' : 'Pengeluaran' }}</p>
@@ -182,7 +194,7 @@ defineExpose({ afterUpdate, close: () => closeDetail(false) })
         <div v-if="confirmDelete" class="delete-confirmation" role="group" aria-label="Konfirmasi hapus catatan"><h3>Hapus catatan ini?</h3><p>{{ detail.description || categoryFor(detail).label }} &middot; {{ formatRupiah(detail.amount) }} &middot; {{ fullDate(detail.date) }}.</p><p>Saldo dompet dan anggaran akan dihitung ulang. Catatan dan struknya akan dihapus.</p><div class="detail-actions"><button class="secondary" :disabled="busy" @click="confirmDelete = false; deleteError = ''">Batal hapus</button><button class="danger-button" :disabled="busy || stale || !ready" @click="deleteNote">{{ busy ? 'Menghapus...' : 'Ya, Hapus Catatan' }}</button></div></div>
         <div v-else class="detail-actions"><button class="primary" :disabled="stale || !ready" @click="emit('edit', detail)">Ubah Catatan</button><button class="secondary danger-text" :disabled="stale || !ready" @click="confirmDelete = true; deleteError = ''; notice = ''">Hapus Catatan</button></div>
       </template>
-    </dialog>
+    </BaseModal>
     <ReceiptViewer ref="receiptViewer" />
   </section>
 </template>
@@ -214,6 +226,11 @@ input, select { width: 100%; min-width: 0; min-height: 2.8rem; padding: .65rem .
 .filter-chip span { font-size: 1rem; }
 .text-button { border: 0; padding: .5rem; color: var(--teal); background: transparent; font-size: .75rem; font-weight: 800; }
 .history-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+.list-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 1.8rem 0 1rem; }
+.list-heading h3 { margin: 0; font-size: 1rem; }
+.list-heading > div > span { color: var(--muted); font-size: .75rem; }
+.export-csv { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; padding: .55rem .8rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface); color: var(--ink); font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
+.export-csv .material-symbols-outlined { font-size: 1.1rem; }
 .history-summary article { padding: 1.3rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); min-width: 0; }
 .history-summary article:first-child { background: color-mix(in srgb, var(--teal) 7%, var(--surface)); }
 .history-summary span { display: block; color: var(--muted); font-size: .75rem; }
@@ -224,9 +241,6 @@ input, select { width: 100%; min-width: 0; min-height: 2.8rem; padding: .65rem .
 .negative, .error, .danger-text { color: var(--danger); }
 .error { margin: 1rem 0; font-size: .8rem; line-height: 1.6; }
 .success { margin-top: 1rem; color: var(--teal); font-size: .8rem; }
-.list-heading { display: flex; justify-content: space-between; align-items: center; margin: 1.8rem 0 1rem; gap: .5rem; }
-.list-heading h3 { font-size: 1rem; }
-.list-heading span { font-size: .75rem; color: var(--muted); }
 .history-group { margin-top: 1.2rem; }
 .history-group h4 { margin-bottom: .6rem; font-size: .76rem; color: var(--muted); }
 .history-group ul { padding: 0; margin: 0; list-style: none; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); overflow: hidden; }
@@ -247,7 +261,7 @@ input, select { width: 100%; min-width: 0; min-height: 2.8rem; padding: .65rem .
 .history-empty > span { font-size: 2.8rem; color: var(--teal); }
 .history-empty h3 { margin: 1rem 0 .65rem; font-size: 1.1rem; }
 .history-empty p { color: var(--muted); font-size: .82rem; line-height: 1.6; margin-bottom: 1rem; }
-.history-detail { width: min(34rem, calc(100vw - 2rem)); max-width: 100vw; max-height: 92dvh; margin: auto; box-sizing: border-box; padding: 1.5rem; border: 1px solid var(--line); border-radius: 1.1rem; color: var(--ink); background: var(--surface); box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 20%); }
+.history-detail { margin: auto; padding: 1.5rem; border: 1px solid var(--line); border-radius: 1.1rem; color: var(--ink); background: var(--surface); box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 20%); }
 .history-detail::backdrop { background: rgb(12 24 22 / 55%); backdrop-filter: blur(4px); }
 .detail-header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 .detail-header h2 { font-size: 1.15rem; }
@@ -284,7 +298,7 @@ html.theme-dark :is(.income, .transaction-icon, .text-button, .success, .receipt
   .transaction-copy { flex-basis: calc(100% - 3.5rem); }
   .transaction-amount { margin-left: 3.25rem; }
   .row-arrow { margin-left: auto; }
-  .history-detail { width: 100%; margin: auto 0 0; border-radius: 1.2rem 1.2rem 0 0; padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
+  .history-detail { --modal-gutter: 0px; margin: auto 0 0; border-radius: 1.2rem 1.2rem 0 0; padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
 }
 </style>
 

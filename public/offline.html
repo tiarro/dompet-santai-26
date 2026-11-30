@@ -8,10 +8,83 @@
   <style>
     :root{font-family:system-ui,sans-serif;color:#17332f;background:#fafbf8}
     body{display:grid;min-height:100vh;place-items:center;margin:0;padding:1.5rem}
-    main{max-width:28rem;text-align:center}
+    main{width:min(100%,38rem);text-align:left}
     h1{margin:.75rem 0;color:#0f766e}
     p{line-height:1.7;color:#536864}
+    .card{margin-top:1rem;padding:1rem 1.25rem;border:1px solid #dce6e2;border-radius:1rem;background:#fff}
+    .muted{font-size:.875rem;color:#536864}
+    ul{padding:0;list-style:none}
+    li{padding:.75rem 0;border-top:1px solid #e6ece9}
+    li:first-child{border-top:0}
+    strong{display:block}
+    .amount{color:#0f766e;font-weight:700}
   </style>
 </head>
-<body><main><h1>Dompet Santai sedang offline</h1><p>Hubungkan internet untuk memuat data Supabase dan menyimpan perubahan. Coba buka halaman ini lagi setelah koneksi kembali.</p></main></body>
+<body><main>
+  <h1>Dompet Santai sedang offline</h1>
+  <p>Ini salinan baca-saja dari data terakhir yang pernah dimuat di perangkat ini. Halaman ini tidak menyimpan perubahan atau transaksi.</p>
+  <section class="card" aria-labelledby="cache-heading">
+    <h2 id="cache-heading">Data tersimpan</h2>
+    <p id="cache-status" class="muted" role="status">Memeriksa salinan lokal…</p>
+    <ul id="recent-notes"></ul>
+  </section>
+  <p class="muted">Salinan dapat tertinggal dari data terbaru dan dapat hilang jika penyimpanan browser dibersihkan. Hubungkan internet untuk menyegarkan data.</p>
+</main>
+<script>
+(() => {
+  const status = document.querySelector('#cache-status')
+  const list = document.querySelector('#recent-notes')
+  const ownerKey = 'dompet-santai-offline-owner'
+  const format = amount => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount)
+  const showError = () => { status.textContent = 'Belum ada salinan data di perangkat ini. Buka aplikasi saat online dan masuk untuk menyimpannya.' }
+  window.addEventListener('storage', event => {
+    if (event.key === ownerKey || event.key === null) { list.replaceChildren(); showError() }
+  })
+  try {
+    const owner = localStorage.getItem(ownerKey)
+    if (!owner || !indexedDB) { showError(); return }
+    const open = indexedDB.open('dompet-santai-readonly-cache', 2)
+    open.onupgradeneeded = () => {
+      if (!open.result.objectStoreNames.contains('snapshots')) open.result.createObjectStore('snapshots', { keyPath: 'owner' })
+    }
+    open.onerror = showError
+    open.onblocked = showError
+    open.onsuccess = () => {
+      const db = open.result
+      db.onversionchange = () => db.close()
+      if (!db.objectStoreNames.contains('snapshots')) { db.close(); showError(); return }
+      const request = db.transaction('snapshots', 'readonly').objectStore('snapshots').get(owner)
+      request.onerror = () => { db.close(); showError() }
+      request.onsuccess = () => {
+        db.close()
+        const snapshot = request.result
+        if (!snapshot || snapshot.owner !== owner || !snapshot.data || localStorage.getItem(ownerKey) !== owner) { showError(); return }
+        const saved = new Date(snapshot.savedAt)
+        status.textContent = 'Terakhir diperbarui ' + (Number.isNaN(saved.getTime()) ? 'pada waktu yang tidak diketahui' : saved.toLocaleString('id-ID')) + '. Data ini hanya dapat dibaca.'
+        const notes = Array.isArray(snapshot.data.notes) ? [...snapshot.data.notes] : []
+        notes.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)))
+        if (!notes.length) {
+          const item = document.createElement('li')
+          item.textContent = 'Belum ada catatan keuangan di salinan ini.'
+          list.append(item)
+          return
+        }
+        for (const note of notes.slice(0, 8)) {
+          const item = document.createElement('li')
+          const title = document.createElement('strong')
+          const amount = document.createElement('span')
+          const date = document.createElement('span')
+          title.textContent = note.description || (note.type === 'income' ? 'Pemasukan' : 'Pengeluaran')
+          amount.className = 'amount'
+          amount.textContent = (note.type === 'income' ? '+ ' : '− ') + format(Number(note.amount) || 0)
+          date.className = 'muted'
+          date.textContent = String(note.date || '')
+          item.append(title, amount, date)
+          list.append(item)
+        }
+      }
+    }
+  } catch { showError() }
+})()
+</script></body>
 </html>

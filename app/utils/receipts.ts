@@ -29,7 +29,8 @@ export async function prepareReceipt(file: File): Promise<ReceiptAttachment> {
   try {
     const photo = new Image()
     photo.src = url
-    await photo.decode()
+    try { await photo.decode() }
+    catch { throw new Error('Foto tidak bisa dibaca. Pilih foto JPG, PNG, atau WebP lain.') }
     if (!photo.naturalWidth || !photo.naturalHeight || photo.naturalWidth * photo.naturalHeight > 60_000_000) {
       throw new Error('Resolusi foto terlalu besar. Pilih foto lain.')
     }

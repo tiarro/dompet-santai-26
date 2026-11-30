@@ -50,7 +50,7 @@ watch(owner, () => { editor.value?.close(); selected.value = undefined; deleting
 </template>
 
 <style scoped>
-.pending-notes { margin: 1rem var(--home-space, 1.5rem); padding: 1rem; color: var(--ink); background: var(--surface); border: 1px solid color-mix(in srgb, var(--teal) 40%, var(--line)); border-radius: 1rem; }
+.pending-notes { margin: 1rem var(--page-gutter, 1.25rem); padding: 1rem; color: var(--ink); background: var(--surface); border: 1px solid color-mix(in srgb, var(--teal) 40%, var(--line)); border-radius: 1rem; }
 header, .pending-heading, .pending-actions { display: flex; align-items: center; gap: .75rem; }
 header { justify-content: space-between; flex-wrap: wrap; }
 .pending-heading > span { padding: .7rem; color: var(--teal); background: color-mix(in srgb, var(--teal) 12%, var(--surface)); border-radius: .8rem; }
@@ -66,5 +66,5 @@ h3 { margin: .6rem 0 0; font-size: .9rem; }
 .pending-status.blocked { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
 .pending-error { color: var(--danger); }.pending-discard { flex-basis: 100%; }
 .pending-discard button + button { margin-left: .5rem; }
-@media (min-width: 64rem) { .pending-notes { margin-left: 17rem; margin-right: 2rem; } }
+@media (min-width: 64rem) { .pending-notes { margin-left: calc(17.5rem + var(--page-gutter, 2rem)); margin-right: var(--page-gutter, 2rem); } }
 </style>

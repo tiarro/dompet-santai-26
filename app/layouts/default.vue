@@ -20,6 +20,6 @@ body { min-width: 0; margin: 0; background: #fafbf8; transition: background .25s
 html.theme-dark, html.theme-dark body { background: #121615; }
 button, input, textarea, select { font: inherit; }
 .app-shell { min-height: 100vh; font-family: Manrope, Inter, ui-sans-serif, system-ui, sans-serif; }
-.material-symbols-outlined { font-family: 'Material Symbols Outlined', sans-serif; font-weight: normal; font-style: normal; line-height: 1; white-space: nowrap; letter-spacing: normal; text-transform: none; direction: ltr; -webkit-font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased; font-feature-settings: 'liga'; }
+.material-symbols-outlined { display: inline-block; flex-shrink: 0; width: 1em; height: 1em; overflow: hidden; vertical-align: middle; font-family: 'Material Symbols Outlined', sans-serif; font-weight: normal; font-style: normal; line-height: 1; white-space: nowrap; letter-spacing: normal; text-transform: none; direction: ltr; -webkit-font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased; font-feature-settings: 'liga'; }
 </style>
 

@@ -5,6 +5,7 @@ import { emptySavings, type SavingsState } from '~/utils/savings'
 import type { MonthlyBudget } from '~/utils/budgets'
 import type { Database, Json } from '#shared/types/database'
 import { snapshotFingerprint } from '~/utils/cloudSnapshot'
+import { activateOfflineFinanceOwner, clearOfflineFinanceOwner, readOfflineFinance, saveOfflineFinance } from '~/utils/offlineFinanceCache'
 
 export interface CloudProfile {
   username: string
@@ -29,6 +30,7 @@ export interface CloudFinanceData {
 interface CloudState {
   owner: string
   ready: boolean
+  readOnlyOffline: boolean
   loading: boolean
   error: string
   data: CloudFinanceData
@@ -96,7 +98,7 @@ export function useCloudFinance() {
   const supabase = useSupabaseClient<Database>()
   const user = useSupabaseUser()
   const state = useState<CloudState>('dompet-santai-cloud-finance', () => ({
-    owner: '', ready: false, loading: false, error: '', fingerprint: '', data: emptyCloudData(),
+    owner: '', ready: false, readOnlyOffline: false, loading: false, error: '', fingerprint: '', data: emptyCloudData(),
   }))
   const online = useState('dompet-santai-online', () => true)
   // Supabase's claims state normally exposes `sub`, while mocked or older
@@ -106,6 +108,13 @@ export function useCloudFinance() {
   const owner = computed(() => user.value?.sub ?? (user.value as { id?: string } | null)?.id ?? '')
   const saving = useState('dompet-santai-cloud-saving', () => false)
   const requestVersion = useState('dompet-santai-cloud-request', () => 0)
+
+  async function cacheSnapshot(id: string, data: CloudFinanceData, version: number) {
+    const isCurrent = () => owner.value === id && requestVersion.value === version
+    try {
+      if (await saveOfflineFinance(id, data, isCurrent) && isCurrent()) activateOfflineFinanceOwner(id)
+    } catch { /* Cache failures must not invalidate a successful cloud operation. */ }
+  }
 
   async function receiptFromStorage(path: string, name: string) {
     const metadata = { name, dataUrl: '', path }
@@ -268,9 +277,18 @@ export function useCloudFinance() {
     if (guard && (guard.owner !== id || guard.fingerprint !== state.value.fingerprint)) throw Object.assign(new Error('Data atau akun berubah. Coba sinkronkan kembali.'), { code: '40001' })
     if (!id) throw new Error('Silakan masuk kembali.')
     if (!online.value) throw new Error('Tidak ada koneksi internet. Data belum tersimpan.')
+    const expected = state.value.fingerprint
+    if (state.value.owner === id && state.value.ready && state.value.error && !saving.value) {
+      await refresh()
+      if (owner.value !== id) throw new Error('Akun berubah. Silakan masuk kembali.')
+      if (state.value.error) throw new Error(state.value.error)
+      if (state.value.fingerprint !== expected) {
+        throw Object.assign(new Error('Data cloud berubah di perangkat lain. Muat ulang data sebelum mencoba lagi.'), { code: '40001' })
+      }
+    }
+    if (state.value.readOnlyOffline) throw new Error('Tunggu data terbaru dimuat sebelum menyimpan perubahan.')
     if (!state.value.ready || state.value.owner !== id || state.value.error) throw new Error(state.value.error || 'Muat ulang data sebelum menyimpan.')
     if (saving.value) throw new Error('Penyimpanan lain masih berjalan. Coba lagi setelah selesai.')
-    const expected = state.value.fingerprint
     const version = ++requestVersion.value
     saving.value = true
     state.value.loading = false
@@ -294,7 +312,8 @@ export function useCloudFinance() {
       }
       const mapped = await mapSnapshot(result)
       if (owner.value === id && version === requestVersion.value) {
-        state.value = { owner: id, ready: true, loading: false, error: '', fingerprint: snapshotFingerprint(result), data: mapped }
+        state.value = { owner: id, ready: true, readOnlyOffline: false, loading: false, error: '', fingerprint: snapshotFingerprint(result), data: mapped }
+        await cacheSnapshot(id, mapped, version)
       }
       // Retain previously committed receipt objects: another tab or a backup may
       // still reference them. Cleanup belongs in a server-side retention job.
@@ -305,7 +324,8 @@ export function useCloudFinance() {
 
   function clear() {
     ++requestVersion.value
-    state.value = { owner: '', ready: false, loading: false, error: '', fingerprint: '', data: emptyCloudData() }
+    clearOfflineFinanceOwner()
+    state.value = { owner: '', ready: false, readOnlyOffline: false, loading: false, error: '', fingerprint: '', data: emptyCloudData() }
   }
 
   async function refresh() {
@@ -314,7 +334,21 @@ export function useCloudFinance() {
     if (!id || saving.value) return
     const version = ++requestVersion.value
     if (!online.value) {
-      state.value.error = 'Tidak ada koneksi internet. Hubungkan internet untuk memuat data.'
+      try {
+        const cached = await readOfflineFinance(id)
+        if (owner.value !== id || version !== requestVersion.value) return
+        if (cached) {
+          state.value = { owner: id, ready: true, readOnlyOffline: true, loading: false, error: '', fingerprint: '', data: cached.data }
+          try { activateOfflineFinanceOwner(id) } catch { /* The authenticated tab can still use its cached snapshot. */ }
+          return
+        }
+      } catch { /* Fall through to the normal offline message. */ }
+      if (owner.value !== id || version !== requestVersion.value) return
+      if (state.value.owner === id && state.value.ready) {
+        state.value = { ...state.value, readOnlyOffline: true, loading: false, error: '' }
+        return
+      }
+      state.value.error = 'Tidak ada koneksi internet dan belum ada salinan data di perangkat ini.'
       return
     }
     state.value = { ...state.value, owner: id, loading: true }
@@ -323,7 +357,8 @@ export function useCloudFinance() {
       if (error) throw new Error(error.message || 'Data Supabase belum bisa dimuat.')
       const mapped = await mapSnapshot(result)
       if (owner.value !== id || version !== requestVersion.value) return
-      state.value = { owner: id, ready: true, loading: false, error: '', fingerprint: snapshotFingerprint(result), data: mapped }
+      state.value = { owner: id, ready: true, readOnlyOffline: false, loading: false, error: '', fingerprint: snapshotFingerprint(result), data: mapped }
+      await cacheSnapshot(id, mapped, version)
     } catch (reason) {
       if (owner.value === id && version === requestVersion.value) {
         state.value = { ...state.value, loading: false, error: reason instanceof Error ? reason.message : 'Data Supabase belum bisa dimuat.' }
@@ -348,6 +383,7 @@ export function useCloudFinance() {
   return {
     data: computed(() => state.value.data),
     ready: computed(() => state.value.ready && state.value.owner === owner.value),
+    readOnlyOffline: computed(() => state.value.readOnlyOffline && state.value.owner === owner.value),
     loading: computed(() => state.value.loading),
     error: computed(() => state.value.error),
     online,

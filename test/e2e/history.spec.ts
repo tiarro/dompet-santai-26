@@ -238,7 +238,7 @@ test('history preserves drafts on storage failure and rejects stale edits and de
     localStorage.setItem(key, JSON.stringify(rows))
   }, storageKey)
   await editor.getByRole('button', { name: 'Simpan Perubahan' }).click()
-  await expect(editor.locator('.save-error')).toContainText('sudah berubah')
+  await expect(editor.locator('.save-error')).toContainText(/sudah berubah|Data cloud berubah di perangkat lain/)
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).find((note: any) => note.id === 'food').amount, storageKey)).toBe(35000)
 })
 test('history supports empty state, mobile filters and both themes', async ({ page }) => {

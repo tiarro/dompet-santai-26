@@ -1,24 +1,33 @@
 /* Shared by the production PWA worker and the localhost development worker. */
+self.addEventListener('install', event => event.waitUntil(self.skipWaiting()))
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()))
 const pushOwnerDatabase = 'dompet-santai-push-owner-v1'
 function pushOwner(change) {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(pushOwnerDatabase, 1)
+    let failed = false
+    const fail = error => { failed = true; reject(error) }
     request.onupgradeneeded = () => request.result.createObjectStore('settings')
-    request.onerror = () => reject(request.error)
+    request.onerror = () => fail(request.error)
+    request.onblocked = () => fail(new Error('Push storage blocked'))
     request.onsuccess = () => {
       const db = request.result
-      const transaction = db.transaction('settings', change === undefined ? 'readonly' : 'readwrite')
-      const store = transaction.objectStore('settings')
-      const result = change === undefined ? store.get('owner') : store.put(change, 'owner')
-      transaction.oncomplete = () => { db.close(); resolve(result.result) }
-      transaction.onabort = () => { db.close(); reject(transaction.error) }
+      if (failed) { db.close(); return }
+      db.onversionchange = () => db.close()
+      try {
+        const transaction = db.transaction('settings', change === undefined ? 'readonly' : 'readwrite')
+        const store = transaction.objectStore('settings')
+        const result = change === undefined ? store.get('owner') : store.put(change, 'owner')
+        transaction.oncomplete = () => { db.close(); resolve(result.result) }
+        transaction.onabort = () => { db.close(); fail(transaction.error) }
+      } catch (error) { db.close(); fail(error) }
     }
   })
 }
 self.addEventListener('message', event => {
   if (event.data?.type !== 'PUSH_OWNER') return
   event.waitUntil(pushOwner(typeof event.data.owner === 'string' ? event.data.owner : '')
-    .then(() => event.ports[0]?.postMessage({ saved: true })))
+    .then(() => event.ports[0]?.postMessage({ saved: true }), () => event.ports[0]?.postMessage({ saved: false })))
 })
 self.addEventListener('push', event => {
   event.waitUntil((async () => {
