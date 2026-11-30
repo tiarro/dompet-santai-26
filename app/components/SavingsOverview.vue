@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseModal from './BaseModal.vue'
 import type { CategoryCatalog } from '~/utils/categories'
 import { formatRupiah } from '~/utils/currency'
 import { maxNoteAmount, noteAccounts } from '~/utils/notes'
@@ -29,7 +30,7 @@ const history = computed(() => [...data.value.movements].reverse().filter(item =
 watch(historyGoal, () => { visibleCount.value = 50 })
 watch(detail, goal => { if (!goal) selected.value = '' })
 const wallets = computed(() => noteAccounts.filter(item => ['cash', 'bank', 'ewallet'].includes(item.id) && settings.value.activeAccounts.includes(item.id)))
-const editor = ref<HTMLDialogElement | null>(null)
+const editor = ref<InstanceType<typeof BaseModal> | null>(null)
 const kind = ref<'goal' | 'deposit' | 'withdraw' | 'archive' | 'restore' | 'delete'>('goal')
 const original = ref<SavingsGoal>()
 const name = ref('')
@@ -153,7 +154,7 @@ onBeforeUnmount(close)
       </section>
       <p class="footnote">Setoran dan penarikan merupakan transfer internal: total uang tetap sama, tanpa menambah pemasukan atau pengeluaran.</p>
     </template>
-    <dialog ref="editor" class="savings-editor" :aria-label="title" @cancel.stop.prevent>
+    <BaseModal ref="editor" class="savings-editor" :aria-label="title">
       <header><h2>{{ title }}</h2><button type="button" class="close-button" aria-label="Tutup form tabungan" :disabled="saving" @click="requestClose">×</button></header>
       <form novalidate :aria-busy="saving" @submit.prevent="submit">
         <template v-if="kind === 'goal'">
@@ -178,7 +179,7 @@ onBeforeUnmount(close)
         <div v-if="discard" class="confirmation" role="alert"><p>Isian belum disimpan. Tutup dan buang isian?</p><div class="actions"><button type="button" class="secondary" @click="discard = false">Lanjut mengisi</button><button type="button" class="danger-button" @click="close">Buang isian</button></div></div>
         <footer v-else><button type="button" class="secondary" :disabled="saving" @click="requestClose">Batal</button><button class="primary" :disabled="saving || !ready || !!moneyError || !!deleteBlocked" type="submit">{{ saving ? 'Menyimpan...' : kind === 'goal' ? 'Simpan Target' : kind === 'deposit' ? 'Simpan Setoran' : kind === 'withdraw' ? withdrawalConfirmed ? 'Konfirmasi Penarikan' : 'Lanjut Penarikan' : kind === 'delete' ? 'Ya, Hapus Target' : kind === 'archive' ? 'Ya, Arsipkan' : 'Ya, Aktifkan' }}</button></footer>
       </form>
-    </dialog>
+    </BaseModal>
   </section>
 </template>
 
@@ -206,9 +207,9 @@ progress { display: block; width: 100%; height: .55rem; border: 0; border-radius
 .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }.reminders { padding: 1rem; border-radius: .8rem; margin: 1.2rem 0; background: color-mix(in srgb,var(--teal) 8%,var(--surface)); border: 1px solid var(--line); }.reminders > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; margin-top: .75rem; }.reminders small { display: block; color: var(--muted); line-height: 1.7; }.reminders h3 { font-size: .95rem; }
 .savings-empty { text-align: center; border: 1px dashed var(--line); border-radius: 1rem; padding: 2.5rem 1rem; }.savings-empty > span { font-size: 3rem; color: var(--teal); }.savings-empty p { color: var(--muted); margin: 1rem 0; }
 .savings-history { margin-top: 1.5rem; }.history-heading { flex-wrap: wrap; margin-bottom: 1rem; }.history-heading label { font-size: .75rem; color: var(--muted); }.savings-history ul { margin: 0; padding: 0; list-style: none; }.savings-history li { display: flex; justify-content: space-between; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--line); font-size: .8rem; }.savings-history li > div { min-width: 0; overflow-wrap: anywhere; }.savings-history li > strong { flex: none; }.savings-history li p { color: var(--muted); margin-top: .35rem; line-height: 1.6; }.deposit,.success { color: var(--teal); }.withdraw { color: var(--muted); }.error { color: var(--danger); line-height: 1.6; }.success { margin-bottom: 1rem; }.footnote { margin-top: 1.2rem; }.estimate { background: var(--canvas); padding: .8rem; border-radius: .6rem; }
-.savings-editor { width: min(32rem,calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); box-sizing: border-box; overflow: auto; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); color: var(--ink); padding: 1.5rem; }.savings-editor::backdrop { background: rgb(12 24 22 / 55%); backdrop-filter: blur(4px); }.savings-editor header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }.savings-editor h2 { font-size: 1.2rem; }.close-button { border: 0; background: transparent; color: var(--muted); font-size: 1.8rem; width: 2.5rem; height: 2.5rem; }.savings-editor label { display: grid; gap: .5rem; margin-top: 1rem; font-size: .8rem; font-weight: 700; }
+.savings-editor { overflow: auto; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); color: var(--ink); padding: 1.5rem; }.savings-editor::backdrop { background: rgb(12 24 22 / 55%); backdrop-filter: blur(4px); }.savings-editor header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }.savings-editor h2 { font-size: 1.2rem; }.close-button { border: 0; background: transparent; color: var(--muted); font-size: 1.8rem; width: 2.5rem; height: 2.5rem; }.savings-editor label { display: grid; gap: .5rem; margin-top: 1rem; font-size: .8rem; font-weight: 700; }
 input,select { width: 100%; min-height: 2.7rem; box-sizing: border-box; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); color: var(--ink); padding: .65rem .75rem; }.savings-editor p { margin-top: .75rem; }.savings-editor footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; }.confirmation { padding: .8rem; background: var(--canvas); border: 1px solid var(--line); border-radius: .6rem; line-height: 1.7; font-size: .85rem; }.transfer-target { font-weight: 800; overflow-wrap: anywhere; }
 html.theme-dark .primary { background: #006a61; border-color: #158f83; }html.theme-dark input { color-scheme: dark; }
 @media(max-width:1000px) { .target-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media(max-width:640px) { .savings-heading { align-items: flex-start; flex-direction: column; }.savings-heading > button { width: 100%; }.savings-summary,.target-grid { grid-template-columns: 1fr; }.savings-summary article { padding: 1rem; }.savings-editor { width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: 1rem 1rem 0 0; padding-bottom: max(1.5rem,env(safe-area-inset-bottom)); }.savings-history li { flex-wrap: wrap; }.savings-history li > strong { margin-left: auto; }.target-filters button { flex: 1; padding-inline: .5rem; } }
+@media(max-width:640px) { .savings-heading { align-items: flex-start; flex-direction: column; }.savings-heading > button { width: 100%; }.savings-summary,.target-grid { grid-template-columns: 1fr; }.savings-summary article { padding: 1rem; }.savings-editor { --modal-gutter: 0px; margin: auto 0 0; border-radius: 1rem 1rem 0 0; padding-bottom: max(1.5rem,env(safe-area-inset-bottom)); }.savings-history li { flex-wrap: wrap; }.savings-history li > strong { margin-left: auto; }.target-filters button { flex: 1; padding-inline: .5rem; } }
 </style>

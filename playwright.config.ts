@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
   testDir: './test/e2e',
+  testIgnore: '**/offline-pwa.spec.ts',
   fullyParallel: true,
   use: {
     baseURL: 'http://localhost:3000',

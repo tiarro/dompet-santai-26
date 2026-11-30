@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import BaseModal from './BaseModal.vue'
 import CardPagination from './CardPagination.vue'
 import type { FinanceNotification } from '~/utils/notifications'
 
 const props = defineProps<{ items: FinanceNotification[]; read: string[]; owner: string; loading: boolean; warning: string; storageWarning: string }>()
 const emit = defineEmits<{ select: [item: FinanceNotification]; markAll: []; settings: []; refresh: [] }>()
-const dialog = ref<HTMLDialogElement | null>(null)
+const dialog = ref<InstanceType<typeof BaseModal> | null>(null)
 const filter = ref<'all' | 'unread'>('all')
 const openSequence = ref(0)
 const unread = computed(() => props.items.filter(item => !props.read.includes(item.readKey)))
@@ -39,7 +40,7 @@ defineExpose({ open, close })
 </script>
 
 <template>
-  <dialog ref="dialog" class="notification-panel" aria-labelledby="notification-title" @cancel.stop.prevent @close="close">
+  <BaseModal ref="dialog" class="notification-panel" aria-labelledby="notification-title" @close="close">
     <header class="notification-header">
       <div class="notification-heading"><span class="notification-emblem material-symbols-outlined" aria-hidden="true">notifications_active</span><div><p class="eyebrow">RUANG PENGINGATMU</p><h2 id="notification-title">Notifikasi</h2></div><button class="close-button" type="button" aria-label="Tutup notifikasi" autofocus @click="close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div>
       <p class="notification-subtitle">Hal kecil hari ini, keuangan lebih tenang esok.</p>
@@ -62,11 +63,11 @@ defineExpose({ open, close })
       </CardPagination>
     </div>
     <footer class="notification-footer"><span><span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>Pengingat saat aplikasi dibuka</span><button type="button" @click="settings"><span class="material-symbols-outlined" aria-hidden="true">tune</span>Pengaturan pengingat</button></footer>
-  </dialog>
+  </BaseModal>
 </template>
 
 <style scoped>
-.notification-panel { --accent: var(--teal); width: min(35rem, calc(100vw - 2rem)); height: min(48rem, 88dvh); max-height: 88dvh; margin: auto; padding: 0; overflow: hidden; box-sizing: border-box; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--surface); color: var(--ink); box-shadow: 0 28px 90px rgb(0 0 0 / 28%); }
+.notification-panel { --accent: var(--teal); margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--surface); color: var(--ink); box-shadow: 0 28px 90px rgb(0 0 0 / 28%); }
 .notification-panel[open] { display: flex; flex-direction: column; animation: notification-enter .18s ease-out; }
 :global(html.theme-dark) .notification-panel { --accent: #74d9cb; }
 .notification-panel::backdrop { background: rgb(9 22 19 / 55%); backdrop-filter: blur(5px); }
@@ -119,6 +120,6 @@ time { color: var(--muted); }
 .panel-warning p { margin: 0 0 .5rem; line-height: 1.5; }
 .panel-warning button { border: 0; background: transparent; color: var(--accent); padding: .5rem 0; min-height: 2.75rem; }
 @keyframes notification-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-@media (max-width: 600px) { .notification-panel { width: 100%; max-width: 100%; height: 94dvh; max-height: 94dvh; margin: auto 0 0; border-bottom: 0; border-radius: 1.5rem 1.5rem 0 0; } .notification-header { padding: 1.2rem 1rem .75rem; } .notification-content { padding: .75rem; } .notification-footer { padding: .5rem 1rem max(.5rem, env(safe-area-inset-bottom)); } .notification-item { padding: .85rem; gap: .65rem; } }
+@media (max-width: 600px) { .notification-panel { --modal-gutter: 0px; margin: auto 0 0; border-bottom: 0; border-radius: 1.5rem 1.5rem 0 0; } .notification-header { padding: 1.2rem 1rem .75rem; } .notification-content { padding: .75rem; } .notification-footer { padding: .5rem 1rem max(.5rem, env(safe-area-inset-bottom)); } .notification-item { padding: .85rem; gap: .65rem; } }
 @media (prefers-reduced-motion: reduce) { .notification-panel[open] { animation: none; } .notification-item { transition: none; } }
 </style>

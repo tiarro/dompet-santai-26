@@ -3,7 +3,7 @@ export default defineNuxtPlugin(nuxtApp => {
   const user = useSupabaseUser()
   cloud.online.value = navigator.onLine
   const refresh = () => { if (document.visibilityState === 'visible') void cloud.refresh() }
-  const connection = () => { cloud.online.value = navigator.onLine; if (navigator.onLine) refresh() }
+  const connection = () => { cloud.online.value = navigator.onLine; refresh() }
   const stop = watch(() => user.value?.sub, () => { cloud.clear(); refresh() }, { immediate: true })
   const removeRouteHook = nuxtApp.$router.afterEach(refresh)
   window.addEventListener('online', connection)

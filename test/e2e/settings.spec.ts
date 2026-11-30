@@ -624,7 +624,8 @@ test('web push settings opt in test disable and handle denied permission', async
     const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/browser-test',
       toJSON: () => ({ endpoint: subscription.endpoint, keys: { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) } }),
       unsubscribe: async () => { active = false; return true } }
-    const registration = { active: { postMessage: (message: any, ports: MessagePort[]) => { state.owner = message.owner; ports[0]!.postMessage({ saved: true }) } },
+    const registration = { active: { scriptURL: location.origin + '/push-sw.js', state: 'activated', addEventListener: () => {}, removeEventListener: () => {}, postMessage: (message: any, ports: MessagePort[]) => { state.owner = message.owner; ports[0]!.postMessage({ saved: true }) } },
+      addEventListener: () => {}, removeEventListener: () => {},
       pushManager: { getSubscription: async () => active ? subscription : null,
         subscribe: async () => { active = true; state.subscriptions++; return subscription } }, getNotifications: async () => [] }
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: async () => registration, register: async () => registration } })
@@ -727,7 +728,7 @@ test('settings backup reset and restore preserve complete related data and suppo
   await page.getByRole('button', { name: 'Tabungan', exact: true }).click()
   await expect(page.locator('.target-card')).toContainText('Laptop')
 })
-test('settings rejects foreign corrupt backups and preserves all data when restore storage fails', async ({ page }) => {
+test('settings rejects foreign corrupt backups and preserves all data when restore RPC fails', async ({ page }) => {
   await seed(page); await signIn(page); await openSettings(page)
   const raw = await exportBackup(page)
   await chooseBackup(page, JSON.stringify({ ...JSON.parse(raw), owner: 'another-user' }))
@@ -736,17 +737,12 @@ test('settings rejects foreign corrupt backups and preserves all data when resto
   await chooseBackup(page, JSON.stringify(invalid))
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await chooseBackup(page, raw)
-  await page.evaluate(() => {
-    const original = Storage.prototype.setItem
-    Storage.prototype.setItem = function(key, value) {
-      if (key.startsWith('dompet-santai-snapshot-v1:')) throw new DOMException('Full', 'QuotaExceededError')
-      return original.call(this, key, value)
-    }
-  })
+  const before = await page.evaluate(id => ['notes', 'budgets', 'categories', 'savings', 'settings'].map(kind => localStorage.getItem('dompet-santai-' + kind + '-v1:' + id)), owner)
+  await page.route('**/rest/v1/rpc/replace_finance_snapshot', route => route.fulfill({ status: 500, json: { message: 'Pemulihan ditolak oleh server.' } }))
   const dialog = page.getByRole('dialog', { name: 'Pulihkan backup' })
   await dialog.getByRole('button', { name: 'Ya, Pulihkan Backup' }).click()
-  await expect(dialog.getByRole('alert')).toContainText('data sebelumnya tetap utuh')
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).length, key('notes'))).toBe(1)
+  await expect(dialog.getByRole('alert')).toContainText('Pemulihan ditolak oleh server')
+  expect(await page.evaluate(id => ['notes', 'budgets', 'categories', 'savings', 'settings'].map(kind => localStorage.getItem('dompet-santai-' + kind + '-v1:' + id)), owner)).toEqual(before)
 })
 test('settings detects stale settings and data changed after restore preview across tabs', async ({ page, context }) => {
   test.setTimeout(60000)
@@ -791,7 +787,7 @@ test('settings edits name bio and gender from the avatar on mobile and desktop',
   await dialog.getByRole('button', { name: 'Tutup edit profil' }).click()
   await expect(dialog).not.toBeVisible()
   await expect(page.locator('.desktop-sidebar__brand').getByRole('button', { name: 'Edit profil', exact: true })).toBeFocused()
-  await expect(page.locator('.desktop-header')).not.toContainText('Dina')
+  await expect(page.locator('.desktop-header h2')).toHaveText('Halo, Dina!')
   await expect(page.locator('.desktop-sidebar__brand')).not.toContainText('Dina')
   await page.setViewportSize({ width: 375, height: 812 })
   await expect(page.locator('.user-greeting')).toHaveText('')
@@ -907,7 +903,7 @@ test('settings route requires an authenticated account', async ({ page }) => {
   await expect(page).toHaveURL(/\/login$/)
 })
 
-test('settings retains drafts on failed writes, confirms navigation and recovers corrupted settings by reset', async ({ page }) => {
+test('settings retains drafts on failed writes and requires readable cloud data before reset', async ({ page }) => {
   await signIn(page); await openSettings(page)
   await page.evaluate(() => {
     ;(window as any).__originalSetItem = Storage.prototype.setItem
@@ -925,13 +921,24 @@ test('settings retains drafts on failed writes, confirms navigation and recovers
   await expect(page).toHaveURL(/\/pengaturan$/)
   await page.evaluate(() => { Storage.prototype.setItem = (window as any).__originalSetItem })
   await saveSettings(page)
-  await page.evaluate(storageKey => {
-    localStorage.setItem(storageKey, 'corrupt')
-    window.dispatchEvent(new StorageEvent('storage', { key: storageKey }))
-  }, key('settings'))
-  await expect(page.getByRole('button', { name: 'Simpan Pengaturan', exact: true })).toBeDisabled()
+  let unreadable = true
+  await page.route('**/rest/v1/rpc/get_finance_snapshot', async route => {
+    if (unreadable) await route.fulfill({ status: 500, json: { message: 'Data cloud belum bisa dibaca.' } })
+    else await route.fallback()
+  })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.locator('.settings-page > [role=alert]')).toContainText('Data cloud belum bisa dibaca')
   await page.getByRole('button', { name: 'Reset Data Keuangan', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Reset data keuangan', exact: true })
+  await dialog.getByLabel('Ketik RESET untuk melanjutkan').fill('RESET')
+  await dialog.getByRole('button', { name: 'Ya, Reset Data' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Data cloud belum bisa dibaca')
+  await expect(page.getByLabel('Saldo awal Tunai (Rp)', { exact: true })).toHaveValue('12345')
+  await dialog.getByRole('button', { name: 'Batal', exact: true }).click()
+  unreadable = false
+  await page.getByRole('button', { name: 'Muat ulang data', exact: true }).click()
+  await expect(page.locator('.offline-banner')).not.toBeVisible()
+  await page.getByRole('button', { name: 'Reset Data Keuangan', exact: true }).click()
   await dialog.getByLabel('Ketik RESET untuk melanjutkan').fill('RESET')
   await dialog.getByRole('button', { name: 'Ya, Reset Data' }).click()
   await expect(dialog).not.toBeVisible()
@@ -954,7 +961,7 @@ test('settings inactive wallets cannot regain hidden balances through historical
   const detail = page.getByRole('dialog', { name: 'Detail Transaksi', exact: true })
   await detail.getByRole('button', { name: 'Hapus Catatan', exact: true }).click()
   await detail.getByRole('button', { name: 'Ya, Hapus Catatan' }).click()
-  await expect(detail.getByRole('alert')).toContainText('Aktifkan kembali dompet')
+  await expect(detail.getByRole('alert')).toContainText('Dompet Tunai masih memiliki saldo')
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).length, key('notes'))).toBe(2)
 })
 

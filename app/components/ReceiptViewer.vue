@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import BaseModal from './BaseModal.vue'
 import type { ReceiptAttachment } from '~/utils/receipts'
 
-const dialog = ref<HTMLDialogElement | null>(null)
+const dialog = ref<InstanceType<typeof BaseModal> | null>(null)
 const receipt = ref<ReceiptAttachment>()
 const zoomed = ref(false)
 let previousOverflow = ''
@@ -43,7 +44,7 @@ defineExpose({ open, close })
 </script>
 
 <template>
-  <dialog ref="dialog" class="receipt-viewer" aria-label="Foto struk" @keydown="trapFocus" @cancel.stop.prevent>
+  <BaseModal ref="dialog" class="receipt-viewer" aria-label="Foto struk" @keydown="trapFocus">
     <template v-if="receipt">
       <header>
         <div><h2>Foto struk</h2><p>{{ receipt.name }}</p></div>
@@ -61,11 +62,11 @@ defineExpose({ open, close })
         </button>
       </footer>
     </template>
-  </dialog>
+  </BaseModal>
 </template>
 
 <style scoped>
-.receipt-viewer { width: min(52rem, calc(100% - 2rem)); max-width: calc(100% - 2rem); max-height: 92dvh; margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 1rem; color: var(--ink); background: var(--surface); font: inherit; box-shadow: 0 20px 80px rgb(0 0 0 / 30%); }
+.receipt-viewer { margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 1rem; color: var(--ink); background: var(--surface); font: inherit; box-shadow: 0 20px 80px rgb(0 0 0 / 30%); }
 .receipt-viewer[open] { display: flex; flex-direction: column; }
 .receipt-viewer::backdrop { background: rgb(9 22 19 / 75%); backdrop-filter: blur(5px); }
 header, footer { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.2rem; }
@@ -80,7 +81,7 @@ button:focus-visible, .receipt-image-area:focus-visible { outline: 2px solid var
 img { display: block; max-width: 100%; height: auto; margin: 0 auto; background: #fff; }
 .zoomed img { max-width: none; min-width: 100%; }
 footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .7rem; }
-@media (max-width: 639px) { .receipt-viewer { width: calc(100% - 1rem); max-width: calc(100% - 1rem); max-height: 95dvh; } header, footer { padding: .8rem; gap: .5rem; } .receipt-image-area { padding: .5rem; } }
+@media (max-width: 639px) { .receipt-viewer { --modal-gutter: 1rem; } header, footer { padding: .8rem; gap: .5rem; } .receipt-image-area { padding: .5rem; } }
 </style>
 
 

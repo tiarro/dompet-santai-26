@@ -30,7 +30,11 @@ Penyimpanan memeriksa ulang akun/sesi sebelum memanggil `updateUser({ password }
 
 Tambahkan `http://localhost:3000/atur-ulang-kata-sandi` serta URL LAN/produksi yang digunakan ke **Authentication > URL Configuration > Redirect URLs** di Supabase. Template email **Reset Password** harus mempertahankan tautan konfirmasi Supabase (`{{ .ConfirmationURL }}`) agar proses verifikasi kembali ke URL tersebut. Pengiriman email mengikuti konfigurasi SMTP, pembatasan kirim, dan masa berlaku tautan proyek Supabase. Fitur ini tidak membutuhkan migrasi database atau secret key baru.
 
-Pengujian browser berada di `test/e2e/password-reset.spec.ts` dan memakai respons Auth/database tiruan. Jalankan bersama regresi login dengan `npm run test:e2e -- test/e2e/password-reset.spec.ts test/e2e/login.spec.ts test/e2e/google-login.spec.ts --workers=1`. Ketiga suite memakai `auth-fixture.ts` untuk mengisolasi font eksternal dan memakai font fallback, sehingga server font tidak menghambat pemeriksaan autentikasi. Pengiriman email, Redirect URLs, dan perubahan kata sandi pada akun Supabase nyata perlu diverifikasi terpisah; test tiruan bukan bukti layanan cloud berhasil.
+Pengujian browser berada di `test/e2e/password-reset.spec.ts` dan memakai respons Auth/database tiruan. Jalankan bersama regresi login dengan `npm run test:e2e -- test/e2e/password-reset.spec.ts test/e2e/login.spec.ts test/e2e/google-login.spec.ts --workers=1`. Ketiga suite memakai `auth-fixture.ts` untuk mengisolasi font eksternal dan memakai font fallback, sehingga server font tidak menghambat pemeriksaan autentikasi. Test tiruan bukan bukti layanan cloud atau pengiriman email berhasil; pemeriksaan layanan nyata dijelaskan berikut.
+
+`npm run test:live:password-reset` membuat akun sementara, menukar token recovery sekali pakai melalui Auth nyata, lalu memakai sesi recovery tersebut untuk mengganti kata sandi melalui halaman aplikasi, memeriksa logout lokal, menolak kata sandi lama, dan masuk dengan kata sandi baru. Akun dibersihkan setelah selesai; tautan, token, dan kata sandi tidak dicetak atau disimpan pada hasil. Ringkasan berada di `.cache/verification/password-reset-result.json`. Runner memakai `generateLink`/`verifyOtp`, sehingga pengiriman/penerimaan email serta callback PKCE dari email tetap memerlukan pemeriksaan inbox akun uji yang dapat diakses pengguna. Pemeriksaan ini tidak melonggarkan validasi callback aplikasi.
+
+Verifikasi 30 November 2026: pemeriksaan Auth nyata di atas lulus untuk penggantian kata sandi, pembersihan sesi lokal, penolakan kata sandi lama, dan login dengan kata sandi baru. Akun sementara dihapus. Pengiriman email dan callback PKCE dari email belum menjadi bagian hasil tersebut.
 
 Verifikasi lokal fitur ini: 16 skenario pemulihan dan 11 regresi login email/Google lolos dengan API tiruan, termasuk pemeriksaan tampilan HP pada tema gelap. Pemeriksaan TypeScript proyek tersedia melalui `npm run typecheck`; hasil pemeriksaannya dicatat pada bagian TypeScript dan lifecycle plugin.
 
@@ -45,14 +49,22 @@ Setelah migrasi diterapkan, aplikasi menggunakan Supabase sebagai sumber utama u
 
 Data tersimpan otomatis di akun Anda dan dapat diakses dari perangkat lain setelah login dengan akun yang sama. Fitur migrasi data browser sudah dihapus. Backup JSON, pemulihan backup, dan reset data keuangan tetap tersedia di Pengaturan; data browser lama tidak dihapus otomatis.
 
+Setelah simpan cloud gagal, percobaan ulang memuat snapshot terbaru terlebih dahulu. Isian dapat disimpan kembali jika akun dan fingerprint snapshot masih sama; bila data server berubah, aplikasi meminta muat ulang agar perubahan lain tidak tertimpa dan transfer tidak terduplikasi. Kesalahan membaca snapshot tetap ditampilkan dan tidak dianggap sebagai data kosong.
+
 Jangan menaruh SUPABASE_SECRET_KEY pada NUXT_PUBLIC_* atau kode app/. Secret key hanya dipakai endpoint server yang membutuhkannya. Uji RLS dengan dua akun sebelum memakai database produksi: setiap akun hanya boleh membaca dan menulis baris miliknya sendiri.
 
 ## PWA online-first
 
-Proyek memiliki konfigurasi PWA dan service worker untuk precache aset serta fallback offline.html. Instalasi produksi masih perlu diverifikasi. Saat aplikasi sudah terbuka dan data akun telah dimuat, transaksi baru dapat disimpan di IndexedDB dengan status **Menunggu sinkronisasi**, lalu divalidasi dan dikirim setelah internet kembali. Saldo resmi berubah setelah server menerima transaksi. Snapshot cloud tidak dicache, sehingga membuka ulang aplikasi sepenuhnya offline belum didukung. Lihat [alur transaksi offline](docs/offline-transactions.md). Foto kamera pada alamat LAN HTTP mengikuti batasan browser dan biasanya memerlukan HTTPS atau localhost.
+Proyek memiliki konfigurasi PWA dan service worker untuk precache aset serta fallback offline.html. Snapshot keuangan terakhir yang berhasil dimuat disimpan sebagai salinan baca-saja di IndexedDB per akun; foto struk tidak ikut dicache. Saat offline, halaman fallback menampilkan waktu pembaruan dan delapan catatan terbaru. Jika aplikasi masih terbuka, data akun yang sama juga dapat dibaca dari cache; penanda salinan offline tampil tanpa menyembunyikan saldo/riwayat. Penambahan transaksi tetap tersedia melalui antrean **Menunggu sinkronisasi**, termasuk setelah berpindah halaman atau kembali fokus saat offline. Pengubahan/penghapusan data cloud memerlukan koneksi dan pemuatan ulang snapshot terbaru. Cache dapat tertinggal atau dihapus oleh browser. Cache rusak atau milik akun lain diabaikan; kegagalan penyimpanan cache tidak membatalkan simpan cloud. Logout/pergantian akun menghapus penunjuk akun aktif, termasuk saat penulisan cache lama masih berjalan. Fitur ini perlu dibuka online dan memuat data setidaknya sekali lebih dahulu; login baru sepenuhnya offline tidak didukung. Lihat [alur transaksi offline](docs/offline-transactions.md). Foto kamera pada alamat LAN HTTP mengikuti batasan browser dan biasanya memerlukan HTTPS atau localhost.
+
+Pengujian cache berada pada `test/unit/offline-finance-cache.test.ts` dan `test/e2e/offline-cache.spec.ts`. Untuk memeriksa fallback dengan service worker produksi, jalankan `npm run build`, lalu `npm run test:e2e:pwa`; tes memakai port 3100 dan dibedakan dari server dev yang tidak mengaktifkan worker PWA. IndexedDB/service worker pada tes memakai browser asli; Auth/database memakai API tiruan.
+
+`test/e2e/offline-cache-race.spec.ts` menahan penyelesaian pembukaan IndexedDB sampai pengguna keluar, lalu memastikannya tidak mengaktifkan kembali penunjuk data akun lama.
+
+Fallback `offline.html` dimasukkan secara eksplisit ke manifest precache dengan revisi berdasarkan isi berkas; ikon dan avatar bawaan mengikuti daftar aset PWA. Ini memastikan fallback tersedia ketika navigasi dokumen gagal dan ikut diperbarui ketika isinya berubah. Respons Supabase/API tetap tidak dicache oleh service worker.
 ## Notifikasi dan status baca lintas perangkat
 
-Judul panel menampilkan **Notifikasi** tanpa angka. Jumlah seluruh pengingat aktif ditampilkan pada tab **Semua**, sedangkan jumlah yang belum dibaca ditampilkan pada tab **Belum dibaca**, dengan gaya angka yang sama. Tinggi panel tetap saat daftar berisi maupun kosong, termasuk ketika berganti tab: desktop menggunakan tinggi maksimal 48rem yang dibatasi 88% tinggi layar, sedangkan HP menggunakan 94% tinggi layar. Area daftar dapat digulir dan footer tetap berada di bawah panel.
+Judul panel menampilkan **Notifikasi** tanpa angka. Jumlah seluruh pengingat aktif ditampilkan pada tab **Semua**, sedangkan jumlah yang belum dibaca ditampilkan pada tab **Belum dibaca**, dengan gaya angka yang sama. Tinggi panel tetap saat daftar berisi maupun kosong, termasuk ketika berganti tab, mengikuti tinggi bersama semua popup: 85% tinggi area browser di tablet dan desktop, serta 80% di ponsel. Area daftar dapat digulir dan footer tetap berada di bawah panel.
 
 Ikon lonceng menampilkan pengingat tagihan, anggaran, tabungan, serta pencatatan harian. Klik item atau **Tandai semua dibaca** untuk menandai tahap pengingat tersebut. Status baca tersimpan per akun di tabel Supabase `notification_reads` melalui migrasi `supabase/migrations/20261123032704_create_notification_reads.sql`. Tabel terpisah dari snapshot keuangan, dilindungi RLS, dan hanya memberi akun terautentikasi akses baca/tambah penanda miliknya sendiri. Tidak diperlukan secret key baru di browser.
 
@@ -64,13 +76,17 @@ Status lama dari localStorage diimpor otomatis untuk akun yang sama dengan waktu
 
 Di **Pengaturan > Pengingat**, aktifkan **Ingatkan mencatat setiap hari**, pilih jam, lalu **Simpan Pengaturan**. Tekan **Aktifkan notifikasi perangkat** dan izinkan permintaan browser pada setiap perangkat. **Kirim notifikasi uji** memeriksa pengiriman perangkat tersebut; **Nonaktifkan perangkat ini** menghentikannya. Logout juga menghentikan langganan lokal. Pengingat menabung, tagihan, dan anggaran tetap tampil di dalam aplikasi.
 
+Aktivasi menunggu worker notifikasi terbaru benar-benar aktif sebelum menyimpan pengaturan perangkat. Pembaruan worker dapat aktif meskipun tab aplikasi masih terbuka. Jika penyimpanan browser gagal, aplikasi menampilkan kegagalan penyimpanan; jika komunikasi worker belum siap, aplikasi memberi petunjuk memuat ulang halaman. Untuk mencoba kembali setelah pembaruan, muat ulang halaman lalu tekan **Aktifkan notifikasi perangkat**. Zona waktu **Asia/Bangkok** dan **Asia/Jakarta** sama-sama UTC+7.
+
 Server Supabase memeriksa setiap menit berdasarkan zona waktu perangkat dan jam pengingat akun. Pengiriman dilakukan sekali per hari per perangkat jika belum ada catatan bertanggal hari itu di server, termasuk saat aplikasi ditutup. Catatan yang masih dalam antrean offline belum dapat diketahui server. Perubahan zona waktu perangkat diperbarui ketika bagian Pengingat dibuka. Klik notifikasi membuka formulir Tambah Catatan. Tidak ada nominal atau rincian keuangan dalam payload push.
 
 Web Push membutuhkan HTTPS atau localhost, izin notifikasi, browser yang mendukung, serta akses internet. iPhone/iPad memerlukan iOS 16.4+ dan aplikasi yang ditambahkan ke Layar Utama. Penutupan paksa browser, mode senyap, penghematan baterai, dan pembatasan sistem dapat menunda atau mencegah tampilnya notifikasi; ini bukan alarm dengan jaminan tepat waktu. Tanggal kedaluwarsa mencegah pengingat hari sebelumnya tampil terlambat.
 
 Penerapan server memerlukan migrasi `supabase/migrations/20261123050648_create_web_push_reminders.sql`, Edge Function `supabase/functions/daily-reminders`, secrets VAPID/cron, dan jadwal `supabase/schedule-web-push.sql`. Jalankan `node scripts/prepare-web-push.mjs` untuk menyiapkan kunci serta input Vault di `.cache/web-push/` tanpa mencetak rahasia; folder ini tidak masuk Git. Pertahankan kunci VAPID saat deploy ulang. Langkah lengkap dan verifikasi ada di [Web Push](docs/web-push.md). Jangan menaruh private key atau cron secret dalam `NUXT_PUBLIC_*`.
 
-Pada 23 November 2026, migrasi, fungsi, secrets dan jadwal sudah dipasang pada proyek Supabase ini. Eksekusi cron serta dispatcher HTTP 200 dan pembatasan akses dua akun telah diverifikasi pada layanan nyata. Typecheck, build, tes SQL/unit dan browser dengan API tiruan lulus. Penerimaan push pada perangkat nyata belum terverifikasi karena browser uji Chrome/Edge gagal mendaftar ke layanan push (`AbortError`); lakukan **Kirim notifikasi uji** setelah aktivasi berhasil pada perangkat pengguna.
+`npm run test:live:push` memakai akun sementara dan profil browser persisten yang terpisah dari profil pribadi pengguna, lalu membersihkannya. Gunakan `PUSH_HEADLESS=false` untuk browser uji yang terlihat dan `PUSH_BROWSER=msedge` untuk Edge. Pemeriksaan mengirim hanya ke akun uji dan menunggu cron akun tersebut; tidak memicu dispatcher massal. Ringkasan tanpa kredensial disimpan di `.cache/verification/web-push-result.json`. Hasil `partial` mengembalikan status proses gagal karena penerimaan push nyata belum lengkap; jangan menyebut hasil tersebut sebagai keberhasilan pengiriman.
+
+Pada 23 November 2026, migrasi, fungsi, secrets dan jadwal sudah dipasang pada proyek Supabase ini. Eksekusi cron serta dispatcher HTTP 200 dan pembatasan akses dua akun telah diverifikasi pada layanan nyata. Verifikasi 30 November 2026 dengan **Edge dan profil uji persisten** berhasil mendaftar ke layanan push, menerima notifikasi uji, lalu menerima pengingat dari cron tanpa halaman aplikasi keuangan terbuka. Auth, database, Edge Function, penyedia push, dan worker browser pada pemeriksaan ini memakai layanan nyata; akun/profil sementara dibersihkan. Chrome pada lingkungan uji masih mengalami timeout pendaftaran layanan push, sehingga keberhasilan Edge tidak membuktikan semua browser/perangkat telah aktif. Gunakan **Kirim notifikasi uji** pada setiap perangkat yang akan dipakai.
 
 Pengujian terkait: `npm run test:sql:notifications` (SQL/RLS lokal dengan PGlite), unit `notifications`/`notification-read-storage`, dan browser `test/e2e/notification-sync.spec.ts` (API tiruan). Penerapan cloud dan verifikasi Supabase nyata dilaporkan terpisah dari tes tersebut.
 
@@ -86,7 +102,45 @@ npm run test:e2e
 npm run typecheck
 ```
 
+Fixture browser autentikasi dan keuangan mengisolasi Google Fonts dan memakai font cadangan aplikasi, sehingga pemuatan font eksternal tidak menahan navigasi atau perpindahan akun saat pengujian. Pemeriksaan ini tidak membuktikan ketersediaan layanan font tersebut.
+
+Tes siklus catatan menunggu konfirmasi sukses simpan/Urungkan sebelum memuat ulang halaman, sehingga tidak membatalkan permintaan simpan yang masih berjalan. Skenario lengkap dengan dua login memakai batas total 60 detik; batas pemeriksaan tiap hasil tetap mengikuti konfigurasi Playwright.
+
 Struktur proyek mengikuti [Nuxt Directory Structure](https://nuxt.com/docs/4.x/directory-structure): kode UI berada dalam `app/`, API Nitro dalam `server/`, kontrak bersama dalam `shared/`, dan test dalam `test/`.
+
+### Verifikasi penyelesaian 30 November 2026
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| `npm run test:unit` | 19 berkas, 121 tes lulus. |
+| `npm run typecheck` | Seluruh project references Nuxt lulus, exit code 0. |
+| Browser dengan Auth/database tiruan | Putaran penuh: 150 lulus, 1 timeout. Kasus terakhir lulus pada uji ulang setelah urutan tes diperbaiki; rincian di bawah. |
+| `npm run build` | Build produksi selesai, exit code 0. |
+| `npm run test:e2e:pwa -- --workers=1 --max-failures=1` | 1 tes lulus: worker produksi melayani fallback dan catatan cache setelah navigasi dokumen sepenuhnya offline. Auth/database tetap tiruan. |
+| Web Push nyata pada Edge | Langganan, notifikasi uji, pengingat cron tanpa halaman aplikasi, serta isolasi antar-akun lulus. |
+| Pemulihan kata sandi pada Auth nyata | Perubahan kata sandi dan login ulang lulus melalui token recovery sekali pakai; pengiriman email/callback PKCE dari inbox belum diuji. |
+
+Putaran penuh memakai `npm run test:e2e -- --workers=2 --max-failures=0` dan menghasilkan 150 lulus serta satu timeout 30 detik pada siklus simpan/Urungkan/login ulang. Skenario tersebut diperbaiki agar menunggu konfirmasi operasi sebelum reload, dengan batas total 60 detik, kemudian `npm run test:e2e -- test/e2e/notes.spec.ts --grep 'expense saves once' --workers=1 --max-failures=1` menghasilkan 1 lulus. Hasil uji ulang ini dicatat terpisah dari hasil putaran penuh.
+
+## Header dashboard
+
+Pada tampilan desktop (lebar layar minimal 64rem), header bagian konten kanan memakai `position: sticky` dan `top: 0`. Sapaan, tombol tema, notifikasi, serta Tambah Catatan tetap terlihat ketika halaman digulir. Header mengikuti area konten kanan di seluruh menu dashboard.
+
+Header sidebar kiri dan header konten kanan memakai padding yang sama: vertikal 1.5rem (24px) dan horizontal 2rem (32px), dengan tinggi minimum 6.5rem (104px) pada ukuran font dasar 16px. Garis bawah kedua header sejajar; profil dan menu sidebar memakai jarak kiri yang sama. Tepi kiri/kanan isi header kanan mengikuti tepi konten Beranda, Riwayat, Anggaran, Tabungan, dan Pengaturan. Aturan bersama berada di `app/assets/css/layout-spacing.css`. Nama atau email panjang pada sapaan dipangkas dengan elipsis agar tombol tetap terlihat; arahkan penunjuk ke sapaan untuk melihat identitas lengkap.
+
+Kartu antrean transaksi dan penanda salinan offline juga mengikuti jarak sisi konten ini, termasuk offset sidebar desktop.
+
+Sapaan desktop menampilkan **Halo, Nama!** dari isian **Nama** di Edit profil. Jika nama belum diisi, hanya berisi spasi, atau tidak valid, sapaan memakai email akun, misalnya **Halo, nama@example.com!**. Sapaan diperbarui setelah perubahan profil berhasil disimpan.
+
+## Modal bersama
+
+Seluruh 11 modal memakai `app/components/BaseModal.vue`: Tambah/Ubah Catatan, Profil, Notifikasi, Foto Struk, Kamera Struk, editor dan konfirmasi Tagihan, editor Tabungan, editor Anggaran, konfirmasi Pengaturan, serta Detail Transaksi. Lebar default adalah **700px** untuk semua modal di desktop, dibatasi lebar layar dikurangi jarak sisi 2rem. Tinggi default sekaligus maksimal seluruh modal mengikuti lebar layar: **80dvh** untuk ponsel di bawah 48rem (768px), serta **85dvh** untuk tablet dan desktop mulai 48rem (768px), pada ukuran font dasar 16px. Satuan `dvh` mengikuti tinggi area browser yang terlihat; pada tinggi 800px, tinggi modal adalah 640px di ponsel dan 680px di tablet/desktop. Tinggi tetap sama saat isinya sedikit atau banyak; isi yang panjang dapat digulir. Pada layar kecil, modal mengikuti tampilan panel bawah atau jarak tepi yang sudah dimiliki tiap fitur.
+
+`BaseModal` menjadi satu sumber aturan lebar, tinggi responsif (`--modal-height`), dan elemen `<dialog>` native. Aturan tinggi khusus pada tiap fitur telah dihapus agar tidak menimpa ukuran bersama, termasuk batas lama 48rem pada panel Notifikasi. Properti `width` menerima angka piksel jika nanti diperlukan ukuran khusus; seluruh modal saat ini memakai nilai default. Komponen menyediakan `showModal()`, `close()`, status `open`, dan pencarian elemen untuk kebutuhan fokus. Atribut aksesibilitas dan event diteruskan ke dialog. Escape dan klik backdrop tidak menutup modal; tombol tutup/batal dan konfirmasi isian tetap mengikuti fitur masing-masing. Form, validasi, scroll, dialog bertingkat, dan penghentian kamera tetap ditangani oleh komponen fitur.
+
+Regresi modal berada pada suite browser `notes`, `settings`, `savings`, dan `history`. Pemeriksaan bersama mengukur lebar desktop 700px dan memastikan Escape/backdrop tidak menutup dialog. Skenario juga mencakup tema, layar pendek/ponsel, fokus, konfirmasi isian, serta kamera dan foto struk bertingkat. API Auth/database memakai tiruan dan kamera memakai perangkat media uji browser; hasilnya tidak membuktikan integrasi layanan nyata.
+
+Verifikasi 26 November 2026: 15 skenario regresi modal lulus, termasuk isian Profil yang disimpan lalu dibuka kembali dan isian yang dipertahankan setelah gagal simpan. Tes tema memakai tombol tema di halaman utama, dan tes tabungan memastikan perpindahan dana tidak membuat catatan pengeluaran atau saldo contoh.
 
 ## TypeScript dan lifecycle plugin
 
@@ -106,10 +160,24 @@ Tombol Tambah Catatan membuka modal desktop atau panel bawah di HP, mengikuti te
 
 Catatan aktif disimpan di Supabase melalui RPC snapshot dan RLS per akun. Perubahan dari perangkat lain dimuat ulang saat navigasi atau aplikasi kembali fokus. Pilihan rekening disimpan dalam data cloud akun. Rekening terakhir dipakai kembali jika masih tersedia.
 
-Dashboard masih berupa pratinjau dengan saldo awal dan ringkasan harian contoh:
-- Saldo = total saldo awal di Pengaturan + pemasukan tercatat - pengeluaran tercatat. Bawaan awal Rp8.450.000 masih berupa contoh.
+Setelah simpan gagal, percobaan berikutnya membaca ulang snapshot lebih dahulu. Jika data server masih sama, isian dapat dicoba kembali; jika sudah berubah di perangkat lain, penyimpanan ditolak agar tidak menimpa perubahan tersebut. Draft form tetap tersedia. Fixture API browser juga mengunci pembacaan/penulisan snapshot per akun di seluruh tab dalam satu konteks, mengikuti penguncian RPC; tes dua setoran bersamaan memastikan hanya satu setoran tersimpan dan tab yang ditolak mempertahankan nominalnya. Ini tetap simulasi API, bukan bukti transaksi database produksi.
+
+Di menu Riwayat, tombol **Unduh CSV** mengekspor transaksi yang cocok dengan periode, pencarian, dan filter aktif. Berkas berisi tanggal, jenis, kategori, dompet, nominal, dan keterangan; format CSV ber-UTF-8 dapat dibuka di spreadsheet. Dashboard menampilkan grafik perbandingan pemasukan dan pengeluaran enam bulan terakhir, beserta tabel data yang dapat dibaca screen reader. Backup JSON di Pengaturan tetap untuk memulihkan data akun dan tidak digantikan oleh ekspor laporan.
+
+Ekspor mencakup seluruh hasil filter, termasuk baris yang belum ditampilkan oleh pagination; nominal tetap angka rupiah tanpa pemisah ribuan. Koma, kutip, dan baris baru di keterangan di-escape sebagai sel CSV. Teks yang menyerupai formula spreadsheet diawali apostrof agar dibaca sebagai teks. Grafik memakai enam bulan kalender sampai hari ini, termasuk pergantian tahun; transaksi masa depan/di luar jendela tersebut tidak dihitung. Pengujiannya berada di `test/unit/reports.test.ts` dan `test/e2e/reports.spec.ts` dengan data/API tiruan.
+
+Tabel aksesibilitas grafik berada dalam wadah tersembunyi agar lebar intrinsik tabel tidak membuat halaman ponsel bergulir horizontal. Kotak ikon juga dibatasi ukurannya sehingga teks pengganti font ikon yang belum termuat tidak melebarkan halaman. Nama tombol/teks kontrol tetap tersedia ketika font eksternal tidak dapat dimuat.
+
+Foto struk yang gagal didekode menampilkan pesan berbahasa Indonesia dan mempertahankan foto sebelumnya serta draft catatan. Batas unggah tetap 10 MB; pesan validasi ukuran dibedakan dari kegagalan membaca isi foto.
+
+Dashboard menghitung ringkasan dari saldo awal yang pengguna masukkan di onboarding atau Pengaturan, ditambah pemasukan dan dikurangi pengeluaran yang tercatat. Semua dompet dimulai dari saldo nol; onboarding meminta saldo secara eksplisit, dan pengguna memasukkan 0 untuk memulai dari nol. Saat belum ada catatan, Dashboard menjelaskan bahwa data masih kosong dan menyediakan pintasan membuat catatan pertama.
+
+Regresi perhitungan saldo, pemindahan tabungan, dan pengubahan riwayat memakai saldo awal yang diberikan secara eksplisit pada fixture pengujian. Data contoh dalam tes tidak menjadi saldo bawaan aplikasi. Kasus akun tanpa saldo juga memastikan dompet tetap nol hingga pengguna memasukkan saldo atau mencatat pemasukan.
+
+Penyelesaian onboarding memeriksa ulang nama, tujuan, saldo eksplisit, dan pilihan dompet. Membuka langsung atau memuat ulang langkah terakhir dengan draft kosong akan mengarahkan pengguna kembali ke langkah yang perlu diisi tanpa menyimpan saldo nol secara diam-diam. Batas saldo awal sama dengan Pengaturan, yaitu rupiah bulat dari 0 sampai 999.999.999.999. Regresinya berada di `test/e2e/onboarding-balances.spec.ts`.
+
 - Uang Aman Dipakai = saldo tersebut - dana target tabungan - saldo Tabungan lama yang belum dialokasikan. Ini belum memperhitungkan kewajiban/tagihan.
-- Pengeluaran hari ini = Rp125.000 contoh + pengeluaran bertanggal hari ini.
+- Pengeluaran hari ini = total pengeluaran bertanggal hari ini, tanpa angka contoh.
 - Anggaran kategori mengikuti batas yang dibuat pengguna dan pengeluaran bulan berjalan pada kategori terkait, tanpa pengeluaran contoh.
 - Urungkan membatalkan catatan terakhir yang baru disimpan dan memperbarui ringkasan. Daftar menampilkan lima catatan terbaru.
 
@@ -117,7 +185,7 @@ Migrasi keuangan membuat profil, pengaturan, dompet, kategori, transaksi, anggar
 
 Tes fitur berada di test/unit/notes.test.ts dan test/e2e/notes.spec.ts. Tes browser memakai autentikasi tiruan, tanpa membuat akun atau mengubah data Supabase.
 
-Saldo contoh dibagi menjadi Tunai Rp450.000, Bank Rp6.500.000, E-Wallet Rp1.500.000, dan Tabungan Rp0 (total Rp8.450.000). Pilihan Bayar dari/Masuk ke menampilkan saldo masing-masing berdasarkan catatan akun di browser. Pengeluaran melebihi saldo sumber yang dipilih tidak dapat disimpan; nominal tepat sebesar saldo diperbolehkan. Pemasukan tetap dapat dicatat meskipun saldo sumber kosong. Pemeriksaan menggunakan saldo saat ini, termasuk catatan bertanggal lampau.
+Saldo awal dompet baru bernilai nol. Saat onboarding, total saldo yang dimasukkan dialokasikan ke dompet aktif pertama yang dipilih; rincian tiap dompet dapat diatur kemudian di Pengaturan. Pilihan Bayar dari/Masuk ke menampilkan saldo masing-masing berdasarkan data cloud akun. Pengeluaran melebihi saldo sumber yang dipilih tidak dapat disimpan; nominal tepat sebesar saldo diperbolehkan. Pemasukan tetap dapat dicatat meskipun saldo sumber kosong. Pemeriksaan menggunakan saldo saat ini, termasuk catatan bertanggal lampau.
 
 Foto struk bersifat opsional (satu foto per catatan). Pilih berkas atau gunakan tombol Ambil foto; kamera langsung dibuka di dalam browser, dengan kamera belakang diprioritaskan pada HP. Pengguna mengizinkan akses kamera lalu menekan Jepret foto. Kamera dimatikan setelah foto diambil, panel ditutup, atau halaman disembunyikan. Akses kamera memerlukan HTTPS (atau localhost pada komputer yang sama); HTTP melalui alamat IP lokal di HP tidak dapat memakai kamera browser. JPG, PNG, dan WebP maksimal 10 MB diterima, diperkecil hingga sisi terpanjang 2400 piksel dan dikompresi sebagai JPEG sebelum disimpan bersama catatan. Pratinjau muncul otomatis, dapat diperbesar, diganti, atau dihapus sebelum menyimpan. Catatan yang memiliki foto menyediakan tombol Lihat struk. Foto dikompresi sebagai JPEG lalu disimpan di bucket Supabase Storage receipts yang privat dengan path berawalan ID akun. Jika unggahan gagal, isian tetap tersedia untuk dicoba ulang. Pembacaan nominal struk dijelaskan pada bagian OCR berikut.
 
@@ -195,7 +263,7 @@ Target berisi dana tidak dapat dihapus: tarik dahulu seluruh dana ke dompet. Pen
 
 Target dan transfer tabungan tersimpan di Supabase bersama transaksi dan dompet. Penyimpanan baru menampilkan hasil setelah RPC berhasil; RLS membatasi setiap akun pada datanya sendiri.
 
-Saldo awal dompet mengikuti Pengaturan, dengan bawaan contoh yang didokumentasikan di atas. Uang Aman Dipakai kini mengurangi dana tabungan aktual, termasuk target arsip dan saldo Tabungan lama; belum memperhitungkan tagihan. Riwayat transfer ada di menu Tabungan, sedangkan Riwayat transaksi tetap khusus pemasukan/pengeluaran. Tes fitur: test/unit/savings.test.ts dan test/e2e/savings.spec.ts.
+Saldo awal dompet mengikuti Pengaturan dan bawaan tiap dompet adalah nol. Uang Aman Dipakai kini mengurangi dana tabungan aktual, termasuk target arsip dan saldo Tabungan lama; belum memperhitungkan tagihan. Riwayat transfer ada di menu Tabungan, sedangkan Riwayat transaksi tetap khusus pemasukan/pengeluaran. Tes fitur: test/unit/savings.test.ts dan test/e2e/savings.spec.ts.
 
 ## Riwayat
 
@@ -211,11 +279,17 @@ Data Riwayat berasal dari Supabase sehingga dapat dilihat lintas perangkat setel
 
 Menu /pengaturan tersedia dengan label Pengaturan dari navigasi HP dan desktop. Profil menampilkan email dan memungkinkan perubahan nama panggilan melalui Supabase Auth; metadata ini hanya untuk tampilan, bukan otorisasi. Tombol Keluar Akun berada di popup profil yang dibuka melalui avatar atau Edit Profil. Keluar memerlukan konfirmasi dan memakai scope local, mengakhiri sesi browser ini tanpa menghapus data keuangan atau mengeluarkan perangkat lain. Isian profil yang belum disimpan dipertahankan jika keluar dibatalkan. Jika Supabase sudah membersihkan sesi lokal meskipun endpoint logout gagal, aplikasi tetap kembali ke halaman login. Perubahan profil memerlukan koneksi.
 
-Lebar popup Profil mengikuti popup Buat Target: maksimal 32rem (512px pada ukuran font dasar 16px) di desktop, dengan penyesuaian terhadap lebar layar. Pada layar hingga 640px, keduanya menggunakan panel bawah dengan batas lebar dialog yang sama. Kesamaan lebar telah diperiksa di browser pada lebar layar 390, 620, 640, 641, dan 1280px menggunakan API tiruan.
+Popup Profil dan Buat Target memakai `BaseModal` dengan lebar default 700px di desktop dan dibatasi ukuran layar. Pada layar hingga 640px, keduanya tetap menggunakan panel bawah. Aturan lebar bersama dijelaskan pada bagian Modal bersama.
+
+Ukuran teks isian **Nama**, **Bio**, dan **Gender** di popup Profil mengikuti lebar layar: ponsel di bawah 48rem (768px) memakai 1rem dengan minimum 16px, tablet mulai 48rem (768px) memakai 0.9375rem (15px), dan desktop mulai 64rem (1024px) memakai 0.875rem (14px), pada ukuran font dasar 16px. Satuan rem mengikuti pengaturan ukuran teks pengguna. Ukuran minimum 16px di ponsel membantu mencegah zoom otomatis saat kolom difokuskan.
+
+Setelah nama, bio, atau gender berhasil disimpan, aplikasi memperbarui sesi agar metadata terbaru tersedia ketika popup Profil dibuka kembali. Jika pembaruan sesi gagal, isian dipertahankan untuk dicoba ulang.
 
 Dompet Tunai, Bank, dan E-Wallet memiliki saldo awal yang dapat diatur dalam rupiah bulat nonnegatif. Saldo awal bukan pemasukan. Semua pemeriksaan catatan (termasuk edit/hapus/Urungkan), anggaran, transfer tabungan, dan ringkasan dashboard memakai saldo tersebut. Perubahan yang menyebabkan saldo tersedia negatif ditolak. Dompet yang masih bersaldo atau terhubung ke anggaran tidak dapat dinonaktifkan; riwayat dompet kosong tetap disimpan. Pilihan Tabungan lama mengatur ketersediaan dompet tersebut untuk catatan, terpisah dari dana target yang tetap terlindungi.
 
-Tema terang, gelap, atau mengikuti perangkat disimpan per akun. Mode sistem mengikuti perubahan preferensi perangkat selama aplikasi dibuka. Pengingat mencatat muncul setelah waktu pilihan jika belum ada catatan hari ini. Pengingat menabung dapat dimatikan secara global; jadwal per target tetap tersimpan. Keduanya hanya tampil dalam aplikasi, bukan push atau notifikasi latar belakang. Mata uang tetap IDR dan bahasa tetap Indonesia; periode anggaran tetap bulan kalender.
+Ubah/hapus catatan dan Urungkan juga memeriksa kembali aturan dompet setelah perubahan. Menghapus pengeluaran lama yang akan memunculkan saldo pada dompet nonaktif ditolak; aktifkan kembali dompet tersebut lebih dahulu. Reset/pemulihan memerlukan snapshot cloud yang dapat dibaca dan masih sama dengan konfirmasi; kegagalan baca harus dipulihkan melalui **Muat ulang data** sebelum mencoba kembali. Pesan simpan yang sama ditampilkan satu kali di bagian Pengaturan. Tes kegagalan pemulihan memakai penolakan RPC tiruan dan membandingkan seluruh dokumen sebelum/sesudah, bukan key snapshot localStorage lama.
+
+Tema terang, gelap, atau mengikuti perangkat disimpan per akun. Mode sistem mengikuti perubahan preferensi perangkat selama aplikasi dibuka. Pengingat mencatat muncul setelah waktu pilihan jika belum ada catatan hari ini dan juga dapat dikirim melalui Web Push setelah notifikasi perangkat diaktifkan. Pengingat menabung hanya tampil dalam aplikasi dan dapat dimatikan secara global; jadwal per target tetap tersimpan. Mata uang tetap IDR dan bahasa tetap Indonesia; periode anggaran tetap bulan kalender.
 
 Kategori tambahan dapat dibuat, diubah nama/ikon, diarsipkan, dan diaktifkan kembali. Arsip menghilangkan kategori dari pilihan catatan/anggaran baru, tanpa menghilangkan riwayat atau anggaran lama. Catatan lama dapat tetap mempertahankan kategorinya saat diedit. Kategori bawaan tidak dapat diubah; tidak ada penghapusan permanen kategori.
 

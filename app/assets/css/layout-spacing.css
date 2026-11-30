@@ -11,7 +11,6 @@ html .dashboard-page .dashboard-content {
   padding: var(--page-padding) var(--page-gutter) var(--space-section);
 }
 html .dashboard-page .topbar { padding-inline: var(--page-gutter); }
-html .dashboard-page .desktop-header { padding: var(--space-section) var(--page-gutter); }
 html .dashboard-page :is(.settings-heading, .savings-heading, .budget-overview > .page-heading, .history-page > .history-heading) {
   gap: var(--space-content);
   margin: 0 0 var(--space-section);
@@ -42,6 +41,18 @@ html .dashboard-page .desktop-sidebar__nav { gap: var(--space-small); }
 html .dashboard-page .desktop-sidebar__item { padding-block: var(--space-content); }
 @media (min-width: 48rem) {
   html .dashboard-page { --page-gutter: 2rem; --page-padding: 2rem; --card-padding: 1.5rem; }
+}
+@media (min-width: 64rem) {
+  html .dashboard-page { --desktop-header-height: 6.5rem; }
+  html .dashboard-page :is(.desktop-header, .desktop-sidebar__brand) {
+    min-height: var(--desktop-header-height);
+    padding: var(--space-section) var(--page-gutter);
+  }
+  html .dashboard-page .desktop-sidebar { padding-top: 0; }
+  html .dashboard-page .desktop-sidebar__brand { border-bottom: 1px solid var(--line); }
+  html .dashboard-page .desktop-sidebar__nav { margin-top: var(--space-section); }
+  html .dashboard-page .desktop-sidebar__item { padding-inline: var(--page-gutter); }
+  html .dashboard-page .desktop-sidebar__item--active { padding-left: calc(var(--page-gutter) - .25rem); }
 }
 
 /* Home uses one spacing scale for section gaps, column gaps and card padding. */

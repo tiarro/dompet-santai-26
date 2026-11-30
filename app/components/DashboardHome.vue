@@ -11,6 +11,7 @@ import CardPagination from '~/components/CardPagination.vue';
 import BillsCard from '~/components/BillsCard.vue';
 import NotificationPanel from '~/components/NotificationPanel.vue';
 import PendingNotesCard from '~/components/PendingNotesCard.vue';
+import MonthlySummaryChart from '~/components/MonthlySummaryChart.vue';
 import type { SavedNote } from '~/utils/pendingNotes';
 import { buildNotifications, type FinanceNotification } from '~/utils/notifications';
 import { localDate, noteAccounts, reservedSavings, summarizeNotes, type MoneyNote } from '~/utils/notes';
@@ -40,7 +41,7 @@ function menuActive(label: string) { return label === (settingsPage.value ? 'Pen
 
 const defaultProfileImage = '/avatar-default.svg';
 
-const { notes, transfers, balances, openings, settings, ready, storageError, today, save, update, remove } = useMoneyNotes(readLatestCategories);
+const { notes, transfers, balances, openings, settings, ready, storageError, today, save, update, remove, readOnlyOffline } = useMoneyNotes(readLatestCategories);
 const { data: savingsData, ready: savingsReady, error: savingsError } = useSavings(readLatestCategories);
 const savingsSummary = computed(() => summarizeSavings(savingsData.value, today.value));
 const homeSavings = computed(() => [...savingsSummary.value.goals].sort((a, b) => Number(a.archived) - Number(b.archived) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)));
@@ -54,6 +55,10 @@ watch(() => [ready.value, noteDialog.value, reminderRoute.query.pengingat] as co
   await navigateTo({ path: reminderRoute.path, query }, { replace: true });
 }, { flush: 'post' });
 const user = useSupabaseUser();
+const greetingName = computed(() => {
+  const name = user.value?.user_metadata?.username;
+  return (typeof name === 'string' ? name.trim() : '') || user.value?.email || '';
+});
 const notificationOwner = computed(() => user.value?.sub ?? '');
 const billStore = useBills();
 const notificationPanel = ref<InstanceType<typeof NotificationPanel> | null>(null);
@@ -232,7 +237,7 @@ const desktopNavigation = [
 
     <header class="desktop-header">
       <div>
-        <h2>Halo, selamat datang!</h2>
+        <h2 :title="greetingName || undefined">Halo, {{ greetingName || 'selamat datang' }}!</h2>
         <p>Selamat pagi, kamu masih aman hari ini.</p>
       </div>
       <div class="desktop-header__actions">
@@ -249,6 +254,7 @@ const desktopNavigation = [
     </header>
 
     <PendingNotesCard />
+    <aside v-if="readOnlyOffline" class="preview-notice offline-snapshot-notice" role="status">Salinan data terakhir dari perangkat ini. Perubahan data memerlukan koneksi; catatan baru akan disimpan ke antrean.</aside>
     <main v-if="!budgetPage && !historyPage && !savingsPage && !settingsPage" class="dashboard-content home-content">
       <aside v-if="showNoteReminder" class="preview-notice" role="status">Belum ada catatan hari ini. Luangkan sebentar untuk mencatat keuanganmu. <button class="view-receipt" @click="noteDialog?.open()">Catat sekarang</button></aside>
       <section class="intro" aria-labelledby="intro-title">
@@ -256,7 +262,9 @@ const desktopNavigation = [
         <p>Catat pengeluaran dan pemasukanmu, satu per satu.</p>
       </section>
 
-      <p class="preview-notice"><span class="material-symbols-outlined" aria-hidden="true">info</span>Saldo awal mengikuti Pengaturan → Dompet dan saldo awal. Ringkasan diperbarui sesuai catatan dan tabunganmu.</p>
+      <aside v-if="ready && !notes.length" class="preview-notice" role="status"><span class="material-symbols-outlined" aria-hidden="true">info</span>Belum ada transaksi. Saldo dimulai dari angka yang kamu masukkan saat onboarding; kamu bisa mengubahnya kapan saja di Pengaturan → Dompet dan saldo awal.</aside>
+
+      <p v-if="ready && notes.length" class="preview-notice"><span class="material-symbols-outlined" aria-hidden="true">info</span>Saldo awal mengikuti Pengaturan → Dompet dan saldo awal. Ringkasan diperbarui sesuai catatan dan tabunganmu.</p>
       <p v-if="categoriesError || storageError" class="notes-error" role="alert">{{ categoriesError || storageError }}</p>
       <section class="summary-grid" aria-label="Ringkasan keuangan">
         <article
@@ -285,6 +293,8 @@ const desktopNavigation = [
           </div>
         </article>
       </section>
+
+      <MonthlySummaryChart v-if="balancesReady" :notes="notes" :today="today" />
 
       <div class="content-grid">
         <section class="budget-section widget-card" aria-labelledby="budget-title">
@@ -393,8 +403,9 @@ const desktopNavigation = [
         </ul>
         <div v-else class="notes-empty">
           <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
-          <p>Mulai dari satu catatan kecil.</p>
-          <span>Pengeluaran dan pemasukan yang kamu simpan akan muncul di sini.</span>
+          <p>Belum ada catatan keuangan.</p>
+          <span>Catatan yang kamu simpan akan muncul di sini. Mulai dari pengeluaran atau pemasukan pertamamu.</span>
+          <button type="button" class="view-receipt" @click="noteDialog?.open()">Buat catatan pertama</button>
         </div>
         </CardPagination>
         <NuxtLink to="/riwayat" class="view-receipt">Lihat semua riwayat</NuxtLink>
@@ -468,6 +479,8 @@ const desktopNavigation = [
 .budget-card__name > span:last-child, .saved-note__copy p { min-width: 0; overflow-wrap: anywhere; }
 .preview-notice { display: flex; align-items: flex-start; gap: .5rem; margin: 1rem 0 0; padding: .75rem .85rem; border: 1px solid var(--line); border-radius: .65rem; color: var(--muted); background: var(--surface); font-size: .73rem; line-height: 1.6; }
 .preview-notice .material-symbols-outlined { flex: none; margin-top: .1rem; color: var(--teal); font-size: 1.1rem; }
+.offline-snapshot-notice { margin-inline: var(--page-gutter); }
+@media (min-width: 64rem) { .offline-snapshot-notice { margin-left: calc(17.5rem + var(--page-gutter)); } }
 .notes-error { color: var(--danger); font-size: .78rem; line-height: 1.5; }
 .recent-notes { margin-top: 1.5rem; }
 .note-list { padding: 0; margin: .75rem 0 0; list-style: none; }
@@ -1214,11 +1227,13 @@ html.theme-dark .dashboard-page {
     font-weight: 700;
   }
   .desktop-header {
-    position: relative;
+    position: sticky;
+    top: 0;
     z-index: 10;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: var(--space-content);
     margin-left: 17.5rem;
     padding: 1.35rem 3rem 1rem;
     border-bottom: 1px solid #e1e3e4;
@@ -1226,6 +1241,9 @@ html.theme-dark .dashboard-page {
   }
   .desktop-header h2 {
     margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 1.35rem;
     line-height: 1.2;
     letter-spacing: -0.04em;
@@ -1237,6 +1255,7 @@ html.theme-dark .dashboard-page {
   }
   .desktop-header__actions {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 1rem;
   }

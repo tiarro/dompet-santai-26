@@ -23,15 +23,16 @@ it('combines search and filters, distinguishes same-id income/expense categories
   expect(groupHistory(result)[0]?.notes).toHaveLength(3)
 })
 it('replaces expenses without double charging, moves wallet/category/date, keeps identity, and can remove receipts', () => {
+  const openings = { cash: 450000, bank: 6500000, ewallet: 1500000, savings: 0 }
   const original = { ...expense, amount: 450000, receipt: { name: 'photo.jpg', dataUrl: 'data:image/jpeg;base64,/9j/AA==' } }
-  const unchanged = reviseNote([original], original, original, '2026-10-05')
-  expect(getAccountBalances(unchanged, '2026-10-05').cash).toBe(0)
+  const unchanged = reviseNote([original], original, original, '2026-10-05', undefined, [], openings)
+  expect(getAccountBalances(unchanged, '2026-10-05', [], openings).cash).toBe(0)
   const { receipt, ...draft } = original
-  const next = reviseNote([original], original, { ...draft, amount: 20000, account: 'bank', category: 'transport', date: '2026-09-30' }, '2026-10-05')
+  const next = reviseNote([original], original, { ...draft, amount: 20000, account: 'bank', category: 'transport', date: '2026-09-30' }, '2026-10-05', undefined, [], openings)
   expect(next[0]?.id).toBe(original.id)
   expect(next[0]?.createdAt).toBe(original.createdAt)
   expect(next[0]?.receipt).toBeUndefined()
-  expect(getAccountBalances(next, '2026-10-05')).toMatchObject({ cash: 450000, bank: 6480000 })
+  expect(getAccountBalances(next, '2026-10-05', [], openings)).toMatchObject({ cash: 450000, bank: 6480000 })
   expect(original.receipt).toBe(receipt)
 })
 it('blocks deleting, reducing, reclassifying or moving spent income and checks the full resulting balances', () => {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseModal from './BaseModal.vue'
 import PushReminderSettings from './PushReminderSettings.vue'
 import { noteAccounts } from '~/utils/notes'
 import { validateDocuments, type FinanceBackup } from '~/utils/backup'
@@ -12,7 +13,7 @@ const notice = ref('')
 const formError = ref('')
 const busy = ref(false)
 const hasDraft = dirty
-const confirmDialog = ref<HTMLDialogElement | null>(null)
+const confirmDialog = ref<InstanceType<typeof BaseModal> | null>(null)
 const confirmation = ref<'restore' | 'reset'>('reset')
 const pendingBackup = shallowRef<FinanceBackup | null>(null)
 const fingerprint = ref('')
@@ -94,7 +95,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
     <header class="settings-heading"><p class="eyebrow">Sesuai kebiasaanmu</p><h2>Pengaturan</h2><p>Kelola akun, dompet, dan kenyamanan mencatat.</p></header>
     <p v-if="notice" class="success" role="status">{{ notice }}</p>
     <p v-if="formError" class="error" role="alert">{{ formError }}</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="error && error !== formError" class="error" role="alert">{{ error }}</p>
     <nav class="settings-links" aria-label="Bagian pengaturan"><a href="#profil">Profil</a><a href="#dompet">Dompet</a><a href="#tampilan">Tampilan</a><a href="#pengingat">Pengingat</a><a href="#data">Data</a></nav>
 
     <section id="profil" class="settings-card">
@@ -126,13 +127,13 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
       <div class="actions"><button class="primary" :disabled="busy || !ready" @click="downloadBackup">Unduh Backup</button><label class="secondary file-button">Pilih Backup<input ref="fileInput" type="file" accept=".json,application/json" aria-label="Pilih file backup" :disabled="busy" @change="chooseBackup"></label><button class="danger" :disabled="busy" @click="openConfirmation('reset')">Reset Data Keuangan</button></div>
       <p class="hint">Unduh backup secara berkala sebagai cadangan. Reset mengosongkan data keuangan akun ini dan mengatur saldo awal menjadi nol. Pengingat tagihan disimpan terpisah dan tidak termasuk backup, pemulihan, atau reset ini. Catatan yang menunggu sinkronisasi juga tersimpan terpisah di perangkat; selesaikan atau hapus antreannya sebelum memulihkan atau mereset data.</p>
     </section>
-    <dialog ref="confirmDialog" :aria-label="title" class="settings-dialog" @cancel.stop.prevent>
+    <BaseModal ref="confirmDialog" :aria-label="title" class="settings-dialog">
       <h3>{{ title }}</h3>
       <template v-if="confirmation === 'restore'"><p>Ganti data keuangan akun ini dengan <strong>{{ fileName }}</strong>?</p><p v-if="backupSummary">{{ backupSummary.notes.length }} catatan · {{ backupSummary.budgets.length }} anggaran · {{ backupSummary.savings.goals.filter(goal => !goal.deleted).length }} target tabungan</p><p>Data yang ada akan diganti. Unduh backup saat ini sebelum melanjutkan.</p></template>
       <template v-else-if="confirmation === 'reset'"><p>Seluruh catatan, struk, anggaran, kategori tambahan, target tabungan, dan pengaturan keuangan akun ini akan dikosongkan. Akun tetap ada.</p><label>Ketik RESET untuk melanjutkan<input v-model="confirmText" autocomplete="off"></label></template>
       <p v-if="formError" class="error" role="alert">{{ formError }}</p>
       <div class="actions"><button class="secondary" :disabled="busy" @click="confirmDialog?.close()">Batal</button><button class="primary" :disabled="busy || (confirmation === 'reset' && confirmText !== 'RESET')" @click="confirmAction">{{ busy ? 'Memproses...' : confirmation === 'restore' ? 'Ya, Pulihkan Backup' : 'Ya, Reset Data' }}</button></div>
-    </dialog>
+    </BaseModal>
   </section>
 </template>
 
@@ -145,7 +146,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }label { display: gri
 .wallet-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; }.wallet-setting { padding: 1rem; border: 1px solid var(--line); border-radius: .8rem; }.wallet-setting label:last-child { margin: 0; }.preferences-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }.actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: 1rem; }button,.file-button { cursor: pointer; }.primary,.secondary,.danger { display: inline-flex; justify-content: center; align-items: center; min-height: 2.75rem; border-radius: .6rem; padding: .65rem 1rem; font-weight: 800; font-size: .8rem; box-sizing: border-box; }.primary { border: 1px solid var(--teal); background: var(--teal); color: white; }.secondary { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }.danger { border: 1px solid var(--line); color: var(--danger); background: transparent; }button:disabled,fieldset:disabled { opacity: .6; }button:disabled { cursor: not-allowed; }
 .settings-save { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 1rem; margin: 0 0 1.5rem; }.settings-save p { font-size: .8rem; color: var(--muted); }.settings-save .actions { margin: 0; }
 .file-button { margin: 0; position: relative; overflow: hidden; }.file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }.file-button:focus-within { outline: 3px solid var(--teal); outline-offset: 2px; }.success,.error { border-radius: .6rem; padding: .8rem 1rem; font-size: .85rem; overflow-wrap: anywhere; }.success { color: var(--teal); background: color-mix(in srgb,var(--teal) 10%,var(--surface)); }.error { color: var(--danger); background: color-mix(in srgb,var(--danger) 8%,var(--surface)); }
-.settings-dialog { box-sizing: border-box; width: min(32rem,calc(100vw - 2rem)); max-height: 85dvh; overflow: auto; border: 1px solid var(--line); border-radius: 1rem; padding: 1.5rem; color: var(--ink); background: var(--surface); }.settings-dialog::backdrop { background: rgb(0 0 0 / 55%); }.settings-dialog p { font-size: .85rem; overflow-wrap: anywhere; }button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+.settings-dialog { overflow: auto; border: 1px solid var(--line); border-radius: 1rem; padding: 1.5rem; color: var(--ink); background: var(--surface); }.settings-dialog::backdrop { background: rgb(0 0 0 / 55%); }.settings-dialog p { font-size: .85rem; overflow-wrap: anywhere; }button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
 @media(max-width:700px) { .wallet-grid,.preferences-grid { grid-template-columns: 1fr; }.settings-card { padding: 1.1rem; }.settings-save { justify-content: flex-start; } }
 #profil input[type="email"] { color: var(--teal); font-size: .9375rem; font-weight: 600; background: color-mix(in srgb, var(--teal) 5%, var(--surface)); }
 </style>

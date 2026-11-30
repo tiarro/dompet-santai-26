@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseModal from './BaseModal.vue'
 import CardPagination from './CardPagination.vue'
 import { billStatus, sortBills, type Bill, type BillDraft } from '~/utils/bills'
 import { noteAccounts } from '~/utils/notes'
@@ -12,8 +13,8 @@ const pending = computed(() => sortBills(items.value.filter(b => b.status === 'p
 const visible = computed(() => tab.value === 'pending' ? pending.value : sortBills(items.value.filter(b => b.status === 'paid')).reverse())
 const total = computed(() => pending.value.reduce((sum, bill) => sum + bill.amount, 0))
 const urgent = computed(() => pending.value.filter(b => billStatus(b, props.today).tone !== 'normal').length)
-const editor = ref<HTMLDialogElement | null>(null)
-const confirmation = ref<HTMLDialogElement | null>(null)
+const editor = ref<InstanceType<typeof BaseModal> | null>(null)
+const confirmation = ref<InstanceType<typeof BaseModal> | null>(null)
 const editing = ref<Bill>()
 const selected = ref<Bill>()
 const action = ref<'paid' | 'delete'>('paid')
@@ -24,7 +25,7 @@ const discard = ref(false)
 const draft = ref<BillDraft>({ name: '', amount: 0, estimated: false, due_on: props.today, recurrence: 'once', category_code: 'bills', account_code: 'bank' })
 let initial = ''
 let previousOverflow: string | undefined
-function showDialog(dialog: HTMLDialogElement | null) {
+function showDialog(dialog: InstanceType<typeof BaseModal> | null) {
   if (!dialog || dialog.open) return
   dialog.showModal()
   if (previousOverflow === undefined) previousOverflow = document.body.style.overflow
@@ -113,7 +114,7 @@ onMounted(() => watch([() => route.query.bill, items, loading, () => props.ready
         <p v-else>{{ tab === 'pending' ? 'Belum ada tagihan mendatang.' : 'Belum ada tagihan yang ditandai lunas.' }}</p>
       </CardPagination>
     </div>
-    <dialog ref="editor" class="bill-dialog bill-editor" :aria-label="editing ? 'Ubah tagihan' : 'Tambah tagihan'" @cancel.stop.prevent @close="restoreScroll">
+    <BaseModal ref="editor" class="bill-dialog bill-editor" :aria-label="editing ? 'Ubah tagihan' : 'Tambah tagihan'" @close="restoreScroll">
       <header class="bill-header"><h2>{{ editing ? 'Ubah tagihan' : 'Tambah tagihan' }}</h2></header>
       <form class="bill-form" :aria-busy="busy" @submit.prevent="submit">
         <div class="bill-fields">
@@ -131,14 +132,14 @@ onMounted(() => watch([() => route.query.bill, items, loading, () => props.ready
         </div>
         <footer class="bill-footer bill-actions"><button type="button" :disabled="busy" @click="close">Batal</button><button type="submit" :disabled="busy">{{ busy ? 'Menyimpan…' : 'Simpan tagihan' }}</button></footer>
       </form>
-    </dialog>
-    <dialog ref="confirmation" class="bill-dialog" :aria-label="action === 'paid' ? 'Konfirmasi lunas' : 'Hapus tagihan'" @cancel.stop.prevent @close="restoreScroll">
+    </BaseModal>
+    <BaseModal ref="confirmation" class="bill-dialog" :aria-label="action === 'paid' ? 'Konfirmasi lunas' : 'Hapus tagihan'" @close="restoreScroll">
       <h2>{{ action === 'paid' ? 'Tandai lunas?' : 'Hapus pengingat?' }}</h2><p>{{ selected?.name }}</p>
       <p>{{ action === 'paid' ? 'Ini hanya mengubah status pengingat. Saldo dan catatan pengeluaran tidak berubah.' : 'Pengingat ini akan dihapus. Saldo dompet tidak berubah.' }}</p>
       <p v-if="action === 'paid' && selected?.recurrence === 'monthly'">Pengingat bulan berikutnya akan dibuat otomatis.</p>
       <p v-if="actionError" role="alert">{{ actionError }}</p>
       <div class="bill-actions"><button type="button" :disabled="busy" @click="confirmation?.close()">Batal</button><button type="button" :disabled="busy" @click="confirm">{{ busy ? 'Menyimpan…' : action === 'paid' ? 'Ya, tandai lunas' : 'Ya, hapus' }}</button></div>
-    </dialog>
+    </BaseModal>
   </section>
 </template>
 
@@ -160,7 +161,7 @@ button[aria-pressed=true] { border-color: var(--teal); color: var(--teal); }
 .bill-actions { justify-content: flex-end; }
 .bill-status { font-size: .7rem; border-radius: .4rem; padding: .25rem .5rem; }
 .late { background: #7f1d1d; color: #fff; }.today { background: #9a3412; color: #fff; }.soon { background: #fde68a; color: #422006; }.paid { background: #065f46; color: #fff; }
-.bill-dialog { width: min(30rem, calc(100vw - 2rem)); max-height: 85dvh; overflow-y: auto; box-sizing: border-box; border: 1px solid var(--line); border-radius: 1rem; padding: 1.5rem; background: var(--surface); color: var(--ink); }
+.bill-dialog { overflow-y: auto; border: 1px solid var(--line); border-radius: 1rem; padding: 1.5rem; background: var(--surface); color: var(--ink); }
 .bill-dialog::backdrop { background: rgb(0 0 0 / 55%); }
 .bill-editor { padding: 0; overflow: hidden; }
 .bill-editor[open] { display: flex; flex-direction: column; }
@@ -174,7 +175,7 @@ input, select { min-width: 0; padding: .65rem; border: 1px solid var(--line); bo
 .check { display: flex; align-items: center; }
 :is(button,input,select):focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 @media (max-width: 600px) {
-  .bill-editor { width: 100%; max-width: 100%; max-height: 94dvh; margin: auto 0 0; border-bottom: 0; border-radius: 1.4rem 1.4rem 0 0; }
+  .bill-editor { --modal-gutter: 0px; margin: auto 0 0; border-bottom: 0; border-radius: 1.4rem 1.4rem 0 0; }
   .bill-header, .bill-fields { padding: 1rem 1.1rem; }
   .bill-footer { padding: .9rem 1.1rem max(.9rem, env(safe-area-inset-bottom)); }
 }

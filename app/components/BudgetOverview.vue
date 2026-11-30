@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseModal from './BaseModal.vue'
 import CategoryCreator from './CategoryCreator.vue'
 import type { CategoryCatalog, SaveCategory } from '~/utils/categories'
 import { budgetAccountError, summarizeBudgets, budgetStatusLabels, validBudgetMonth, type MonthlyBudget, type BudgetMode } from '~/utils/budgets'
@@ -40,7 +41,7 @@ const receiptViewer = ref<InstanceType<typeof ReceiptViewer> | null>(null)
 const monthLabel = computed(() => validBudgetMonth(month.value)
   ? new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date(month.value + '-01T12:00:00'))
   : 'Pilih periode')
-const editor = ref<HTMLDialogElement | null>(null)
+const editor = ref<InstanceType<typeof BaseModal> | null>(null)
 const firstInput = ref<HTMLSelectElement | null>(null)
 const mode = ref<BudgetMode>('create')
 const draftCategory = ref('')
@@ -181,7 +182,7 @@ onBeforeUnmount(closeEditor)
         </section>
       </template>
     </template>
-    <dialog ref="editor" class="budget-editor" :aria-label="mode === 'create' ? 'Buat Anggaran' : 'Ubah Anggaran'" @cancel.stop.prevent>
+    <BaseModal ref="editor" class="budget-editor" :aria-label="mode === 'create' ? 'Buat Anggaran' : 'Ubah Anggaran'">
       <header class="section-title"><h2 id="budget-editor-title">{{ mode === 'create' ? 'Buat Anggaran' : 'Ubah Anggaran' }}</h2><button class="close-button" aria-label="Tutup form anggaran" @click="requestClose"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></header>
       <p class="muted">Tentukan batas yang nyaman untuk satu kategori.</p>
       <form novalidate @submit.prevent="submit">
@@ -204,7 +205,7 @@ onBeforeUnmount(closeEditor)
         <div v-if="confirmDiscard" class="discard"><p>Isian belum disimpan. Tutup dan buang isian?</p><div class="detail-actions"><button type="button" class="secondary" @click="confirmDiscard = false">Lanjut mengisi</button><button type="button" class="secondary" @click="closeEditor">Buang isian</button></div></div>
         <div class="editor-footer"><button type="button" class="secondary" @click="requestClose">Batal</button><button class="primary" type="submit" :disabled="saving || !ready || duplicate || categoryCreating || !!accountError" :aria-describedby="accountError ? 'budget-account-error' : undefined">Simpan Anggaran</button></div>
       </form>
-    </dialog>
+    </BaseModal>
     <ReceiptViewer ref="receiptViewer" />
   </section>
 </template>
@@ -287,7 +288,7 @@ input, select { width: 100%; box-sizing: border-box; min-height: 2.8rem; padding
 .transactions li > strong { flex: none; }
 .transactions li p { margin-top: .4rem; color: var(--muted); font-size: .73rem; }
 .empty-small { padding: 1.5rem 0; text-align: center; }
-.budget-editor { box-sizing: border-box; max-width: 100vw; width: min(30rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 1.5rem; border: 1px solid var(--line); border-radius: 1.2rem; background: var(--surface); color: var(--ink); box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 20%); }
+.budget-editor { margin: auto; padding: 1.5rem; border: 1px solid var(--line); border-radius: 1.2rem; background: var(--surface); color: var(--ink); box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 20%); }
 .budget-editor::backdrop { background: rgb(12 24 22 / 55%); backdrop-filter: blur(4px); }
 .budget-editor h2 { font-size: 1.2rem; }
 .close-button { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; background: transparent; border: 0; color: var(--muted); border-radius: 50%; }
@@ -313,7 +314,7 @@ html.theme-dark .primary { background: #006a61; border-color: #158f83; }
   .detail-metrics strong { font-size: 1.15rem; }
   .unbudgeted > .section-title { align-items: flex-start; flex-direction: column; }
   .unbudgeted-row .secondary { width: 100%; }
-  .budget-editor { width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: 1.2rem 1.2rem 0 0; padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
+  .budget-editor { --modal-gutter: 0px; margin: auto 0 0; border-radius: 1.2rem 1.2rem 0 0; padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
 }
 </style>
 

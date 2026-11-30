@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseModal from './BaseModal.vue'
 import CategoryCreator from './CategoryCreator.vue'
 import type { CategoryCatalog, SaveCategory } from '~/utils/categories'
 import { categoryExpenses, findExpenseBudget, type MonthlyBudget, type SaveBudget } from '~/utils/budgets'
@@ -33,7 +34,7 @@ const emit = defineEmits<{ saved: [note: SavedNote]; updated: [note: MoneyNote] 
 const cloud = useCloudFinance()
 const { online } = cloud
 const queueOnly = computed(() => props.pendingMode || (!online.value && !editing.value))
-const dialog = ref<HTMLDialogElement | null>(null)
+const dialog = ref<InstanceType<typeof BaseModal> | null>(null)
 const amountInput = ref<HTMLInputElement | null>(null)
 const categoryInputs = ref<HTMLInputElement[]>([])
 const dateInput = ref<HTMLInputElement | null>(null)
@@ -360,7 +361,7 @@ defineExpose({ open, edit, close })
 </script>
 
 <template>
-  <dialog ref="dialog" class="note-dialog" aria-labelledby="note-dialog-title" aria-describedby="note-dialog-description" @keydown.tab="trapFocus" @cancel.stop.prevent>
+  <BaseModal ref="dialog" class="note-dialog" aria-labelledby="note-dialog-title" aria-describedby="note-dialog-description" @keydown.tab="trapFocus">
     <div class="sheet-handle" aria-hidden="true" />
     <header class="note-header">
       <div class="note-heading">
@@ -516,7 +517,7 @@ defineExpose({ open, edit, close })
     </form>
     <ReceiptViewer ref="receiptViewer" />
     <ReceiptCamera ref="receiptCamera" @captured="attachReceipt" @choose-file="receiptFile?.click()" />
-  </dialog>
+  </BaseModal>
 </template>
 
 <style scoped>
@@ -535,9 +536,6 @@ defineExpose({ open, edit, close })
   --note-accent: var(--teal);
   --note-selected: color-mix(in srgb, var(--teal) 10%, var(--surface));
   --note-on-accent: #fff;
-  width: min(100% - 2rem, 35rem);
-  max-width: 35rem;
-  max-height: calc(100dvh - 3rem);
   margin: auto;
   padding: 0;
   overflow: hidden;
@@ -642,7 +640,7 @@ html.theme-dark .note-dialog { --note-accent: #74d9cb; --note-on-accent: #003731
 @keyframes note-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @media (min-width: 64rem) { html.theme-dark .save-note { background: var(--teal); color: #fff; } }
 @media (max-width: 639px) {
-  .note-dialog { width: 100%; max-width: 100%; max-height: 94dvh; margin: auto 0 0; border-bottom: 0; border-radius: 1.4rem 1.4rem 0 0; }
+  .note-dialog { --modal-gutter: 0px; margin: auto 0 0; border-bottom: 0; border-radius: 1.4rem 1.4rem 0 0; }
   .sheet-handle { display: block; flex: none; width: 2.3rem; height: .25rem; margin: .6rem auto 0; border-radius: 1rem; background: var(--line); }
   .note-header { padding: .8rem 1.1rem 1rem; }
   .heading-icon { display: none; }

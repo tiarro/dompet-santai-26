@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { hasAuthCallbackParameters } from '~/utils/passwordRecovery'
+import { clearOfflineFinanceOwner } from '~/utils/offlineFinanceCache'
 
 const supabase = useSupabaseClient()
 const invalidCallback = useState<boolean | null>('password-recovery-invalid-callback', () => null)
@@ -74,6 +75,7 @@ async function finishSignOut() {
       const { data, error: sessionError } = await supabase.auth.getSession()
       if (sessionError || data.session) throw error
     }
+    clearOfflineFinanceOwner()
     signedOut.value = true
   } catch {
     logoutError.value = 'Kata sandi sudah tersimpan, tetapi sesi browser ini belum dapat diakhiri. Coba keluar lagi untuk masuk dengan kata sandi baru.'

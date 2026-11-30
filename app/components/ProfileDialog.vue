@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import BaseModal from './BaseModal.vue'
 import { clearDevicePush } from '~/utils/webPush'
 import { prepareProfilePhoto, profilePhotoAccept } from '~/utils/profilePhoto'
+import { clearOfflineFinanceOwner } from '~/utils/offlineFinanceCache'
 import ProfileAvatar from './ProfileAvatar.vue'
 const props = defineProps<{ image: string; savePhoto: (photo: Blob) => Promise<void> }>()
 const user = useSupabaseUser()
@@ -8,7 +10,7 @@ const session = useSupabaseSession()
 const supabase = useSupabaseClient()
 const cloud = useCloudFinance()
 const profile = computed(() => user.value)
-const dialog = ref<HTMLDialogElement | null>(null)
+const dialog = ref<InstanceType<typeof BaseModal> | null>(null)
 const content = ref<HTMLElement | null>(null)
 const draft = reactive({ name: '', bio: '', gender: '' })
 const pendingPhoto = shallowRef<Awaited<ReturnType<typeof prepareProfilePhoto>> | null>(null)
@@ -81,6 +83,7 @@ async function logout() {
     // Supabase can clear the local session even when the logout endpoint fails.
     // Once cleared, finish navigating instead of leaving a signed-out panel open.
     if (failure && session.value?.access_token) throw failure
+    clearOfflineFinanceOwner()
     close()
     await navigateTo('/login')
   } catch {
@@ -118,6 +121,9 @@ async function save() {
       await cloud.save({ ...cloud.data.value, profile: { ...cloud.data.value.profile, username: name, bio, gender: draft.gender } })
       const { error: updateError } = await supabase.auth.updateUser({ data: { username: name, bio, gender: draft.gender } })
       if (updateError) throw updateError
+      // Nuxt reads profile metadata from JWT claims, so renew the saved values.
+      const { error: refreshError } = await supabase.auth.refreshSession()
+      if (refreshError) throw refreshError
     }
     if (user.value?.sub !== owner) return
     draft.name = name; draft.bio = bio
@@ -142,7 +148,7 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="profile-dialog" aria-labelledby="profile-dialog-title" @cancel.stop.prevent>
+  <BaseModal ref="dialog" class="profile-dialog" aria-labelledby="profile-dialog-title">
     <header class="profile-header">
       <h2 id="profile-dialog-title">Edit profil</h2>
       <button type="button" class="close-button" aria-label="Tutup edit profil" :disabled="busy || processingPhoto" @click="requestClose"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
@@ -187,11 +193,11 @@ defineExpose({ open })
         <button v-else type="button" class="logout-button" :disabled="busy || processingPhoto || discarding" @click="requestLogout"><span class="material-symbols-outlined" aria-hidden="true">logout</span>Keluar Akun</button>
       </section>
     </div>
-  </dialog>
+  </BaseModal>
 </template>
 
 <style scoped>
-.profile-dialog { box-sizing: border-box; width: min(32rem, calc(100vw - 2rem)); max-height: min(90dvh, 760px); padding: 0; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--surface); color: var(--ink); box-shadow: 0 24px 80px rgb(0 0 0 / 20%); overflow: hidden; }
+.profile-dialog { --profile-input-font-size: max(1rem, 16px); padding: 0; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--surface); color: var(--ink); box-shadow: 0 24px 80px rgb(0 0 0 / 20%); overflow: hidden; }
 .profile-dialog[open] { display: flex; flex-direction: column; animation: profile-enter .2s ease-out; }
 .profile-dialog::backdrop { background: rgb(0 0 0 / 45%); backdrop-filter: blur(4px); }
 .profile-header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: .85rem 1.5rem; border-bottom: 1px solid color-mix(in srgb, var(--ink) 18%, var(--surface)); background: var(--surface); }
@@ -215,7 +221,7 @@ button { cursor: pointer; }
 .profile-email__value { margin: .2rem 0 0; color: var(--teal); font-size: .9375rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 label { display: block; font-weight: 700; font-size: .85rem; margin-bottom: .5rem; }
-input, textarea, select { box-sizing: border-box; display: block; width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: .75rem; padding: .8rem; background: var(--canvas); color: var(--ink); font-size: 16px; margin-bottom: 1.2rem; }
+input, textarea, select { box-sizing: border-box; display: block; width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: .75rem; padding: .8rem; background: var(--canvas); color: var(--ink); font-size: var(--profile-input-font-size); margin-bottom: 1.2rem; }
 textarea { resize: vertical; min-height: 100px; }
 .label-row { display: flex; align-items: baseline; justify-content: space-between; }
 .label-row span, .hint { font-size: .75rem; color: var(--muted); }
@@ -235,7 +241,9 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .logout-confirmation { font-size: .85rem; line-height: 1.6; }.logout-actions { display: flex; gap: .5rem; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
 @keyframes profile-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-@media (max-width: 640px) { .profile-dialog { box-sizing: border-box; width: 100%; margin: auto 0 0; max-height: 92dvh; border-radius: 1.5rem 1.5rem 0 0; border-bottom: 0; }.profile-content { padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); } }
+@media (max-width: 640px) { .profile-dialog { --modal-gutter: 0px; margin: auto 0 0; border-radius: 1.5rem 1.5rem 0 0; border-bottom: 0; }.profile-content { padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); } }
+@media (min-width: 48rem) { .profile-dialog { --profile-input-font-size: .9375rem; } }
+@media (min-width: 64rem) { .profile-dialog { --profile-input-font-size: .875rem; } }
 @media (prefers-reduced-motion: reduce) { .profile-dialog[open] { display: flex; flex-direction: column; animation: none; } }
 </style>
 

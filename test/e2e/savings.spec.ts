@@ -94,8 +94,9 @@ test('savings lifecycle conserves money, updates dashboard, archives and keeps d
   await expect(page.locator('.summary-card').filter({ hasText: 'Saldo Nyata' })).toContainText('8.450.000')
   await expect(page.locator('.summary-card').filter({ hasText: 'Uang Aman Dipakai' })).toContainText('8.350.000')
   await expect(page.locator('.savings-card')).toContainText('100%')
-  await expect(page.locator('.summary-card').filter({ hasText: 'Pengeluaran Hari Ini' })).toContainText('125.000')
-  expect(await page.evaluate(key => localStorage.getItem(key), notesKey)).toBeNull()
+  // Saving transfers do not create expense notes; this account has no notes.
+  await expect(page.locator('.summary-card').filter({ hasText: 'Pengeluaran Hari Ini' }).locator('.summary-card__value')).toHaveText(/Rp\s*0$/)
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '[]'), notesKey)).toEqual([])
   await page.getByRole('button', { name: 'Riwayat', exact: true }).click()
   await expect(page.locator('.history-row')).toHaveCount(0)
   await openSavings(page)
@@ -241,7 +242,7 @@ test('savings targets persist per account, support mobile themes, editing and re
   await expect(page.getByRole('button', { name: 'Lihat target Laptop' })).toBeVisible()
 })
 
-test('savings serializes concurrent deposits across tabs so money cannot fund two targets', async ({ page, context }) => {
+test('savings rejects concurrent deposits across tabs so money cannot fund two targets', async ({ page, context }) => {
   test.setTimeout(60000)
   await signIn(page)
   await openSavings(page)
@@ -259,12 +260,13 @@ test('savings serializes concurrent deposits across tabs so money cannot fund tw
     secondDialog.locator('form').evaluate(form => (form as HTMLFormElement).requestSubmit()),
   ])
   await expect.poll(async () => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).movements.length, savingsKey)).toBe(1)
-  // A third write must also read the reduced balance, rather than allowing a duplicate allocation.
+  // One RPC succeeds; the other preserves its draft after a conflict or reduced balance.
   const state = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), savingsKey)
   expect(state.movements[0].amount).toBe(300000)
   await expect.poll(async () => Number(await firstDialog.isVisible()) + Number(await secondDialog.isVisible())).toBe(1)
   const remaining = await firstDialog.isVisible() ? firstDialog : secondDialog
-  await expect(remaining.getByRole('alert').filter({ hasText: 'Saldo dompet sumber tidak cukup' }).first()).toBeVisible()
+  await expect(remaining.getByRole('alert').filter({ hasText: /Data cloud berubah|Saldo dompet sumber tidak cukup/ }).first()).toBeVisible()
+  await expect(remaining.getByLabel('Nominal transfer (Rp)')).toHaveValue('300000')
   await second.close()
 })
 
@@ -291,7 +293,7 @@ test('savings prevents deleting income that has already funded a target and reje
     localStorage.setItem(key, JSON.stringify(state))
   }, savingsKey)
   await editor.getByRole('button', { name: 'Simpan Target' }).click()
-  await expect(editor.getByRole('alert')).toContainText('Target sudah berubah')
+  await expect(editor.getByRole('alert')).toContainText('Data cloud berubah di perangkat lain')
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).goals[0].name, savingsKey)).toBe('Perubahan tab lain')
   await editor.getByRole('button', { name: 'Tutup form tabungan' }).click()
   await editor.getByRole('button', { name: 'Buang isian' }).click()
