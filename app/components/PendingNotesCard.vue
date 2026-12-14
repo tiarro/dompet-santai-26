@@ -1,10 +1,13 @@
 <script setup lang="ts">
+
 import AddNoteDialog from './AddNoteDialog.vue'
 import CardPagination from './CardPagination.vue'
 import { categoryCatalog } from '~/utils/categories'
 import { noteAccounts, getSpendableBalances, localDate, type NoteDraft, type MoneyNote } from '~/utils/notes'
 import { canChangePending, type PendingNote } from '~/utils/pendingNotes'
 import { formatRupiah } from '~/utils/currency'
+const { t, categoryLabel } = useAppLanguage()
+
 
 const pending = usePendingNotes()
 const { items, error, running, owner, online } = pending
@@ -35,14 +38,14 @@ watch(owner, () => { editor.value?.close(); selected.value = undefined; deleting
 
 <template>
   <section v-if="items.length || error" class="pending-notes" aria-labelledby="pending-notes-title">
-    <header><div class="pending-heading"><span class="material-symbols-outlined" aria-hidden="true">cloud_upload</span><div><h2 id="pending-notes-title">Catatan belum tersinkron <span>{{ items.length }}</span></h2><p>Tersimpan di perangkat ini. Saldo resmi berubah setelah sinkronisasi berhasil.</p></div></div><button type="button" :disabled="!online || running" @click="pending.sync(true)">{{ running ? 'Menyinkronkan…' : 'Sinkronkan sekarang' }}</button></header>
-    <p v-if="error" role="alert">{{ error }} <button type="button" @click="pending.reload">Muat ulang antrean</button></p>
-    <p v-if="actionError" role="alert">{{ actionError }}</p>
-    <CardPagination :items="items" label="Catatan Tertunda" :reset-key="owner" v-slot="{ items: entries }">
+    <header><div class="pending-heading"><span class="material-symbols-outlined" aria-hidden="true">cloud_upload</span><div><h2 id="pending-notes-title">{{ t("Catatan belum tersinkron") }} <span>{{ items.length }}</span></h2><p>{{ t("Tersimpan di perangkat ini. Saldo resmi berubah setelah sinkronisasi berhasil.") }}</p></div></div><button type="button" :disabled="!online || running" @click="pending.sync(true)">{{ running ? t('Menyinkronkan…') : t('Sinkronkan sekarang') }}</button></header>
+    <p v-if="error" role="alert">{{ t(error) }} <button type="button" @click="pending.reload">{{ t("Muat ulang antrean") }}</button></p>
+    <p v-if="actionError" role="alert">{{ t(actionError) }}</p>
+    <CardPagination :items="items" :label="t('Catatan Tertunda')" :reset-key="owner" v-slot="{ items: entries }">
       <ul class="pending-list"><li v-for="item in entries" :key="item.key">
-        <div class="pending-copy"><span class="pending-status" :class="{ blocked: item.status === 'blocked' }">{{ item.lease && running ? 'Menyinkronkan' : item.status === 'blocked' ? 'Perlu diperbaiki' : 'Menunggu sinkronisasi' }}</span><h3>{{ item.note.description || catalog[item.note.type].find(category => category.id === item.note.category)?.label || 'Catatan tertunda' }}</h3><p>{{ item.note.type === 'income' ? 'Pemasukan' : 'Pengeluaran' }} · {{ formatRupiah(item.note.amount) }} · {{ item.note.date }} · {{ noteAccounts.find(account => account.id === item.note.account)?.label }}</p><p v-if="item.error" class="pending-error">{{ item.error }}</p><p v-if="item.attemptedFingerprint" class="pending-hint">Pengiriman sebelumnya sedang diperiksa. Sinkronkan untuk memastikan transaksi tidak tercatat dua kali sebelum mengubah atau menghapusnya.</p></div>
-        <div class="pending-actions"><button type="button" :disabled="!canChangePending(item) || running || !cloud.ready.value" @click="edit(item)">Perbaiki</button><button type="button" :disabled="!canChangePending(item) || running" @click="deleting = item.key">Hapus</button></div>
-        <div v-if="deleting === item.key" class="pending-discard" role="alert"><p>Hapus catatan yang belum tersinkron ini dari perangkat?</p><button type="button" :disabled="running" @click="remove(item)">Ya, hapus catatan tertunda</button><button type="button" @click="deleting = ''">Batal</button></div>
+        <div class="pending-copy"><span class="pending-status" :class="{ blocked: item.status === 'blocked' }">{{ item.lease && running ? t('Menyinkronkan') : item.status === 'blocked' ? t('Perlu diperbaiki') : t('Menunggu sinkronisasi') }}</span><h3>{{ item.note.description || categoryLabel(catalog[item.note.type].find(category => category.id === item.note.category)) }}</h3><p>{{ item.note.type === 'income' ? t('Pemasukan') : t('Pengeluaran') }} · {{ formatRupiah(item.note.amount) }} · {{ item.note.date }} · {{ t(noteAccounts.find(account => account.id === item.note.account)?.label) }}</p><p v-if="item.error" class="pending-error">{{ t(item.error) }}</p><p v-if="item.attemptedFingerprint" class="pending-hint">{{ t("Pengiriman sebelumnya sedang diperiksa. Sinkronkan untuk memastikan transaksi tidak tercatat dua kali sebelum mengubah atau menghapusnya.") }}</p></div>
+        <div class="pending-actions"><button type="button" :disabled="!canChangePending(item) || running || !cloud.ready.value" @click="edit(item)">{{ t("Perbaiki") }}</button><button type="button" :disabled="!canChangePending(item) || running" @click="deleting = item.key">{{ t("Hapus") }}</button></div>
+        <div v-if="deleting === item.key" class="pending-discard" role="alert"><p>{{ t("Hapus catatan yang belum tersinkron ini dari perangkat?") }}</p><button type="button" :disabled="running" @click="remove(item)">{{ t("Ya, hapus catatan tertunda") }}</button><button type="button" @click="deleting = ''">{{ t("Batal") }}</button></div>
       </li></ul>
     </CardPagination>
     <AddNoteDialog ref="editor" pending-mode :catalog="catalog" :save-category="saveCategory" :categories-ready="cloud.ready.value" :ready="cloud.ready.value" :save="pending.enqueue" :update="saveEdit" :accounts="accounts" :budgets="cloud.data.value.budgets" :budgets-ready="cloud.ready.value" :notes="cloud.data.value.notes" :transfers="cloud.data.value.savings.movements" :openings="cloud.data.value.settings.openingBalances" :active-accounts="cloud.data.value.settings.activeAccounts" @updated="updated" />

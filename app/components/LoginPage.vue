@@ -1,4 +1,7 @@
 <script setup lang="ts">
+const { t } = useAppLanguage()
+
+
 const supabase = useSupabaseClient();
 const user = useSupabaseUser();
 const router = useRouter();
@@ -179,7 +182,7 @@ const sendPasswordReset = async () => {
 
 <template>
   <main class="login-page">
-    <section class="login-visual" aria-label="Tentang Dompet Santai">
+    <section class="login-visual" :aria-label="t('Tentang Dompet Santai')">
       <div class="visual-orb visual-orb--large" />
       <div class="visual-orb visual-orb--small" />
 
@@ -187,32 +190,31 @@ const sendPasswordReset = async () => {
         <div class="brand-mark brand-mark--light" aria-hidden="true">
           <span class="material-symbols-outlined">account_balance_wallet</span>
         </div>
-        <p class="eyebrow">Dompet Santai</p>
-        <h1>Uang lebih teratur,<br /><em>hidup lebih tenang.</em></h1>
+        <p class="eyebrow">{{ t("Dompet Santai") }}</p>
+        <h1>{{ t("Uang lebih teratur,") }}<br /><em>{{ t("hidup lebih tenang.") }}</em></h1>
         <p class="visual-copy">
-          Catat, pahami, dan nikmati perjalanan keuangan Anda dengan cara yang
-          sederhana.
+          {{ t("Catat, pahami, dan nikmati perjalanan keuangan Anda dengan cara yang sederhana.") }}
         </p>
 
       </div>
 
       <p class="visual-footer">
-        Teman kecil untuk keputusan finansial yang lebih baik.
+        {{ t("Teman kecil untuk keputusan finansial yang lebih baik.") }}
       </p>
     </section>
 
     <section class="login-panel">
       <div class="login-card">
         <div class="login-heading">
-          <p class="eyebrow">{{ isRegister ? "Mulai perjalanan santaimu" : "Selamat datang kembali" }}</p>
-          <h2>{{ isRegister ? "Buat akun Anda" : "Masuk ke akun Anda" }}</h2>
-          <p>{{ isRegister ? "Daftar dan mulai atur keuangan dengan lebih santai." : "Kelola keuangan dengan tenang, mulai dari sini." }}</p>
+          <p class="eyebrow">{{ isRegister ? t("Mulai perjalanan santaimu") : t("Selamat datang kembali") }}</p>
+          <h2>{{ isRegister ? t("Buat akun Anda") : t("Masuk ke akun Anda") }}</h2>
+          <p>{{ isRegister ? t("Daftar dan mulai atur keuangan dengan lebih santai.") : t("Kelola keuangan dengan tenang, mulai dari sini.") }}</p>
         </div>
 
         <form class="login-form" :aria-busy="isSubmitting" @submit.prevent="submitForm">
 
           <div v-if="isRegister" class="field-group">
-            <label for="username">Username (nama panggilan santai)</label>
+            <label for="username">{{ t("Username (nama panggilan santai)") }}</label>
             <div class="input-wrap">
               <span class="material-symbols-outlined" aria-hidden="true">person</span>
               <input
@@ -221,7 +223,7 @@ const sendPasswordReset = async () => {
                 v-model="username"
                 name="username"
                 autocomplete="nickname"
-                placeholder="Contoh: Tia"
+                :placeholder="t('Contoh: Tia')"
                 maxlength="50"
                 required
                 type="text"
@@ -230,7 +232,7 @@ const sendPasswordReset = async () => {
           </div>
 
           <div class="field-group">
-            <label for="email">Alamat email</label>
+            <label for="email">{{ t("Alamat email") }}</label>
             <div class="input-wrap">
               <span class="material-symbols-outlined" aria-hidden="true"
                 >mail</span
@@ -241,7 +243,7 @@ const sendPasswordReset = async () => {
                 v-model="email"
                 autocomplete="email"
                 inputmode="email"
-                placeholder="nama@email.com"
+                :placeholder="t('nama@email.com')"
                 required
                 type="email"
               />
@@ -250,7 +252,7 @@ const sendPasswordReset = async () => {
 
           <div class="field-group">
             <div class="field-label-row">
-              <label for="password">Kata sandi</label>
+              <label for="password">{{ t("Kata sandi") }}</label>
               <button
                 v-if="!isRegister"
                 class="forgot-link"
@@ -258,7 +260,7 @@ const sendPasswordReset = async () => {
                 :disabled="isSendingReset"
                 @click="sendPasswordReset"
               >
-                {{ isSendingReset ? "Mengirim..." : "Lupa kata sandi?" }}
+                {{ isSendingReset ? t("Mengirim...") : t("Lupa kata sandi?") }}
               </button>
             </div>
             <div class="input-wrap">
@@ -271,7 +273,7 @@ const sendPasswordReset = async () => {
                 v-model="password"
                 :type="showPassword ? 'text' : 'password'"
                 :autocomplete="isRegister ? 'new-password' : 'current-password'" :minlength="isRegister ? 8 : undefined" :aria-describedby="isRegister ? 'password-help' : undefined"
-                :placeholder="isRegister ? 'Buat kata sandi' : 'Masukkan kata sandi'"
+                :placeholder="isRegister ? t('Buat kata sandi') : t('Masukkan kata sandi')"
                 required
               />
               <button
@@ -279,8 +281,8 @@ const sendPasswordReset = async () => {
                 type="button"
                 :aria-label="
                   showPassword
-                    ? 'Sembunyikan kata sandi'
-                    : 'Tampilkan kata sandi'
+                    ? t('Sembunyikan kata sandi')
+                    : t('Tampilkan kata sandi')
                 "
                 @click="showPassword = !showPassword"
               >
@@ -291,7 +293,7 @@ const sendPasswordReset = async () => {
             </div>
           </div>
 
-          <p v-if="isRegister" id="password-help" class="password-help">Gunakan minimal 8 karakter untuk kata sandi.</p>
+          <p v-if="isRegister" id="password-help" class="password-help">{{ t("Gunakan minimal 8 karakter untuk kata sandi.") }}</p>
 
           <p
             v-if="errorMessage"
@@ -301,7 +303,7 @@ const sendPasswordReset = async () => {
             <span class="material-symbols-outlined" aria-hidden="true"
               >error</span
             >
-            {{ errorMessage }}
+            {{ t(errorMessage) }}
           </p>
           <p
             v-if="noticeMessage"
@@ -311,38 +313,38 @@ const sendPasswordReset = async () => {
             <span class="material-symbols-outlined" aria-hidden="true"
               >check_circle</span
             >
-            {{ noticeMessage }}
+            {{ t(noticeMessage) }}
           </p>
 
           <button class="submit-button" type="submit" :disabled="isSubmitting">
-            <span>{{ submitLabel }}</span>
+            <span>{{ t(submitLabel) }}</span>
             <span class="material-symbols-outlined" aria-hidden="true"
               >arrow_forward</span
             >
           </button>
         </form>
 
-        <div class="divider"><span>atau</span></div>
+        <div class="divider"><span>{{ t("atau") }}</span></div>
 
         <button
           class="google-button"
           type="button"
           :disabled="isSubmitting"
-          :aria-label="isRegister ? 'Daftar dengan Google' : 'Masuk dengan Google'"
+          :aria-label="isRegister ? t('Daftar dengan Google') : t('Masuk dengan Google')"
           @click="signInWithGoogle"
         >
           <span class="google-logo" aria-hidden="true">G</span>
-          <span>{{ isRegister ? 'Daftar dengan Google' : 'Masuk dengan Google' }}</span>
+          <span>{{ isRegister ? t('Daftar dengan Google') : t('Masuk dengan Google') }}</span>
         </button>
 
         <p class="signup-copy">
-          <template v-if="isRegister">Sudah punya akun? <NuxtLink to="/login">Masuk sekarang</NuxtLink></template>
-          <template v-else>Belum punya akun? <NuxtLink to="/register">Daftar sekarang</NuxtLink></template>
+          <template v-if="isRegister">{{ t("Sudah punya akun?") }} <NuxtLink to="/login">{{ t("Masuk sekarang") }}</NuxtLink></template>
+          <template v-else>{{ t("Belum punya akun?") }} <NuxtLink to="/register">{{ t("Daftar sekarang") }}</NuxtLink></template>
         </p>
         <p v-if="!isRegister" class="login-legal">
-          Dengan masuk, Anda menyetujui
-          <a href="#syarat">Syarat & Ketentuan</a> dan
-          <a href="#privasi">Kebijakan Privasi</a> kami.
+          {{ t("Dengan masuk, Anda menyetujui") }}
+          <a href="#syarat">{{ t("Syarat & Ketentuan") }}</a> {{ t("dan") }}
+          <a href="#privasi">{{ t("Kebijakan Privasi") }}</a> {{ t("kami.") }}
         </p>
       </div>
     </section>
@@ -451,6 +453,9 @@ const sendPasswordReset = async () => {
   color: #a9f0df;
   font-style: normal;
 }
+html.theme-dark .login-visual .eyebrow,
+html.theme-dark .visual-content h1 em { color: var(--teal); }
+html.theme-dark .visual-orb { border-color: rgb(208 189 255 / 18%); }
 .visual-copy {
   max-width: 26rem;
   margin: 1.25rem 0 0;
@@ -470,7 +475,7 @@ const sendPasswordReset = async () => {
   background: #f7faf8;
 }
 .login-card {
-  width: min(100%, 27rem);
+  width: min(100%, 28.5rem);
   padding: 1rem 0;
 }
 .mobile-brand {
@@ -516,7 +521,7 @@ const sendPasswordReset = async () => {
   gap: 1rem;
 }
 .field-group label {
-  color: #34413e;
+  color: var(--auth-field-label, #34413e);
   font-size: 0.7rem;
   font-weight: 800;
 }

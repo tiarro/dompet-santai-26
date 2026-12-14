@@ -1,12 +1,17 @@
 <script setup lang="ts">
+
 import BaseModal from './BaseModal.vue'
 import CategoryCreator from './CategoryCreator.vue'
 import type { CategoryCatalog, SaveCategory } from '~/utils/categories'
 import { budgetAccountError, summarizeBudgets, budgetStatusLabels, validBudgetMonth, type MonthlyBudget, type BudgetMode } from '~/utils/budgets'
 import { noteAccounts, maxNoteAmount, type MoneyNote } from '~/utils/notes'
 import { formatRupiah } from '~/utils/currency'
+import { reportRupiahValidity } from '~/utils/rupiahInput'
 import ReceiptViewer from './ReceiptViewer.vue'
 import BudgetMonthInput from './BudgetMonthInput.vue'
+import NumberedPagination from './NumberedPagination.vue'
+const { t, locale, categoryLabel } = useAppLanguage()
+
 
 const props = defineProps<{
   accounts: Array<{ id: string; label: string; balance: number }>
@@ -23,8 +28,27 @@ const props = defineProps<{
 const emit = defineEmits<{ expense: [category: string, month: string] }>()
 const month = ref(props.today.slice(0, 7))
 const summary = computed(() => summarizeBudgets(props.budgets, props.notes, month.value, props.today, props.catalog))
+const pageSize = 9
 const selected = ref('')
 const detail = computed(() => summary.value.allocated.find(item => item.id === selected.value))
+
+function paginate<T>(items: () => T[], resetKey: () => string) {
+  const page = ref(1)
+  const pageCount = computed(() => Math.max(1, Math.ceil(items().length / pageSize)))
+  const currentPage = computed(() => Math.min(page.value, pageCount.value))
+  const visibleItems = computed(() => {
+    const start = (currentPage.value - 1) * pageSize
+    return items().slice(start, start + pageSize)
+  })
+  watch(resetKey, () => { page.value = 1 })
+  watch(pageCount, count => { page.value = Math.min(page.value, count) })
+  return { page, pageCount, currentPage, visibleItems }
+}
+
+const { page: categoryPage, pageCount: categoryPageCount, currentPage: currentCategoryPage, visibleItems: visibleCategories } =
+  paginate(() => summary.value.allocated, () => month.value)
+const { page: expensePage, pageCount: expensePageCount, currentPage: currentExpensePage, visibleItems: visibleExpenses } =
+  paginate(() => detail.value?.transactions ?? [], () => month.value + ':' + selected.value)
 const route = useRoute()
 const router = useRouter()
 onMounted(() => watch([() => route.query.category, () => props.ready], async () => {
@@ -39,7 +63,7 @@ onMounted(() => watch([() => route.query.category, () => props.ready], async () 
 }, { immediate: true, flush: 'post' }))
 const receiptViewer = ref<InstanceType<typeof ReceiptViewer> | null>(null)
 const monthLabel = computed(() => validBudgetMonth(month.value)
-  ? new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date(month.value + '-01T12:00:00'))
+  ? new Intl.DateTimeFormat(locale.value, { month: 'long', year: 'numeric' }).format(new Date(month.value + '-01T12:00:00'))
   : 'Pilih periode')
 const editor = ref<InstanceType<typeof BaseModal> | null>(null)
 const firstInput = ref<HTMLSelectElement | null>(null)
@@ -51,7 +75,7 @@ const categoryCreating = ref(false)
 const draftMonth = ref('')
 const draftLimit = ref('')
 const draftAccount = ref('')
-const limitAmount = computed(() => /^\d[\d.]*$/.test(draftLimit.value) ? Number(draftLimit.value.replaceAll('.', '')) : NaN)
+const limitAmount = computed(() => /^\d+$/.test(draftLimit.value) ? Number(draftLimit.value) : NaN)
 const accountError = computed(() => props.ready ? budgetAccountError(
   { limit: limitAmount.value, defaultAccount: draftAccount.value },
   Object.fromEntries(props.accounts.map(account => [account.id, account.balance])),
@@ -93,7 +117,8 @@ function requestClose() {
   if (snapshot() !== initialDraft || categoryDraftDirty.value) confirmDiscard.value = true
   else closeEditor()
 }
-async function submit() {
+async function submit(event: Event) {
+  const form = event.currentTarget as HTMLFormElement
   if (saving.value || !props.ready || categoryCreating.value || accountError.value) return
   formError.value = ''
   const limit = limitAmount.value
@@ -104,6 +129,7 @@ async function submit() {
   if (!Number.isSafeInteger(limit) || limit <= 0 || limit > maxNoteAmount) {
     formError.value = 'Isi batas Rp1 sampai Rp999.999.999.999, tanpa desimal.'; return
   }
+  if (!reportRupiahValidity(form)) return
   saving.value = true
   try {
     await props.save({ month: draftMonth.value, category: draftCategory.value, limit,
@@ -123,87 +149,132 @@ onBeforeUnmount(closeEditor)
 <template>
   <section class="budget-overview">
     <header class="page-heading">
-      <div><p class="eyebrow">Rencana kecil, langkah lebih tenang</p><h2>Anggaran</h2><p>Atur batas pengeluaran bulanan sesuai kebutuhanmu.</p></div>
-      <button class="primary" :disabled="!ready" @click="openEditor()"><span class="material-symbols-outlined" aria-hidden="true">add</span>Buat Anggaran</button>
+      <div class="page-heading__eyebrow-row"><p class="eyebrow">{{ t("Rencana kecil, langkah lebih tenang") }}</p><div class="page-heading__date"><slot name="date" /></div></div>
+      <div class="page-heading__main"><div><h2>{{ t("Anggaran") }}</h2><p>{{ t("Atur batas pengeluaran bulanan sesuai kebutuhanmu.") }}</p></div><button class="primary" :disabled="!ready" @click="openEditor()"><span class="material-symbols-outlined" aria-hidden="true">add</span>{{ t("Buat Anggaran") }}</button></div>
     </header>
-    <aside class="budget-warning" role="note" aria-label="Peringatan anggaran">
+    <aside class="budget-warning" role="note" :aria-label="t('Peringatan anggaran')">
       <span class="material-symbols-outlined" aria-hidden="true">warning</span>
-      <div><strong>Perhatian</strong><p>Anggaran membantu memantau pengeluaran dan tidak mengurangi saldo dompet. Batas yang terlewati akan diberi peringatan.</p></div>
+      <div><strong>{{ t("Perhatian") }}</strong><p>{{ t("Anggaran membantu memantau pengeluaran dan tidak mengurangi saldo dompet. Batas yang terlewati akan diberi peringatan.") }}</p></div>
     </aside>
     <div class="period-row">
-      <label for="budget-period">Periode <BudgetMonthInput id="budget-period" v-model="month" /></label>
+      <label for="budget-period">{{ t("Periode") }} <BudgetMonthInput id="budget-period" v-model="month" /></label>
 
     </div>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-else-if="!ready" role="status">Memuat anggaran dan catatan...</p>
+    <p v-if="error" class="error" role="alert">{{ t(error) }}</p>
+    <p v-else-if="!ready" role="status">{{ t("Memuat anggaran dan catatan...") }}</p>
     <template v-else>
-      <p v-if="notice" class="success" role="status">{{ notice }}</p>
+      <p v-if="notice" class="success" role="status">{{ t(notice) }}</p>
       <template v-if="detail">
-        <button class="text-button back" @click="selected = ''"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>Semua anggaran</button>
+        <button class="text-button back" @click="selected = ''"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>{{ t("Semua anggaran") }}</button>
         <section id="notification-budget-detail" class="detail-card" tabindex="-1">
-          <div class="section-title"><div class="category-title"><span class="category-icon material-symbols-outlined" aria-hidden="true">{{ detail.icon }}</span><div><h3>{{ detail.label }}</h3><p>{{ monthLabel }}</p></div></div><span class="status" :class="detail.status!">{{ budgetStatusLabels[detail.status!] }}</span></div>
+          <div class="section-title"><div class="category-title"><span class="category-icon material-symbols-outlined" aria-hidden="true">{{ detail.icon }}</span><div><h3>{{ categoryLabel(detail) }}</h3><p>{{ monthLabel }}</p></div></div><span class="status" :class="detail.status!">{{ t(budgetStatusLabels[detail.status!]) }}</span></div>
           <div class="metrics detail-metrics">
-            <div><span>Batas anggaran</span><strong>{{ formatRupiah(detail.limit) }}</strong></div>
-            <div><span>Terpakai</span><strong>{{ formatRupiah(detail.spent) }}</strong></div>
-            <div :class="{ error: detail.remaining < 0 }"><span>{{ detail.remaining < 0 ? 'Melebihi batas' : 'Sisa anggaran' }}</span><strong>{{ formatRupiah(Math.abs(detail.remaining)) }}</strong></div>
+            <div><span>{{ t("Batas anggaran") }}</span><strong>{{ formatRupiah(detail.limit) }}</strong></div>
+            <div><span>{{ t("Terpakai") }}</span><strong>{{ formatRupiah(detail.spent) }}</strong></div>
+            <div :class="{ error: detail.remaining < 0 }"><span>{{ detail.remaining < 0 ? t('Melebihi batas') : t('Sisa anggaran') }}</span><strong>{{ formatRupiah(Math.abs(detail.remaining)) }}</strong></div>
           </div>
           <div class="track" :class="detail.status!" aria-hidden="true"><span :style="{ width: detail.progress + '%' }" /></div>
-          <p v-if="detail.budget?.defaultAccount" class="wallet-preference"><span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>Biasanya bayar dari {{ noteAccounts.find(account => account.id === detail?.budget?.defaultAccount)?.label }}. Bisa diganti saat mencatat.</p>
-          <div class="detail-actions"><button class="primary" :disabled="month > today.slice(0, 7)" @click="emit('expense', detail.id, month)">Catat Pengeluaran</button><button class="secondary" @click="openEditor(detail.id, detail.budget)">Ubah Anggaran</button></div>
-          <p v-if="month > today.slice(0, 7)" class="muted">Pengeluaran dapat dicatat saat periode ini dimulai.</p>
+          <p v-if="detail.budget?.defaultAccount" class="wallet-preference"><span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>{{ t("Biasanya bayar dari") }} {{ t(noteAccounts.find(account => account.id === detail?.budget?.defaultAccount)?.label) }}{{ t(". Bisa diganti saat mencatat.") }}</p>
+          <div class="detail-actions"><button class="primary" :disabled="month > today.slice(0, 7)" @click="emit('expense', detail.id, month)">{{ t("Catat Pengeluaran") }}</button><button class="secondary" @click="openEditor(detail.id, detail.budget)">{{ t("Ubah Anggaran") }}</button></div>
+          <p v-if="month > today.slice(0, 7)" class="muted">{{ t("Pengeluaran dapat dicatat saat periode ini dimulai.") }}</p>
         </section>
-        <section class="transactions"><h3>Pengeluaran {{ monthLabel }}</h3><p class="muted">Catatan dari semua dompet untuk kategori {{ detail.label }}.</p>
-          <ul v-if="detail.transactions.length">
-            <li v-for="note in detail.transactions" :key="note.id"><div><strong>{{ note.description || detail.label }}</strong><p>{{ new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(new Date(note.date + 'T12:00:00')) }} &middot; {{ noteAccounts.find(account => account.id === note.account)?.label }}</p><button v-if="note.receipt" class="text-button" @click="receiptViewer?.open(note.receipt)">Lihat struk</button></div><strong>{{ formatRupiah(note.amount) }}</strong></li>
-          </ul><p v-else class="empty-small">Belum ada pengeluaran untuk kategori ini pada periode tersebut.</p>
+        <section class="transactions">
+          <h3>{{ t("Pengeluaran pada Kategori") }} {{ categoryLabel(detail) }} {{ monthLabel }}</h3>
+          <ul v-if="detail.transactions.length" :aria-label="t('Daftar pengeluaran')">
+            <li v-for="note in visibleExpenses" :key="note.id"><div><strong>{{ note.description || categoryLabel(detail) }}</strong><p>{{ new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(new Date(note.date + 'T12:00:00')) }} &middot; {{ t(noteAccounts.find(account => account.id === note.account)?.label) }}</p><button v-if="note.receipt" class="text-button" @click="receiptViewer?.open(note.receipt)">{{ t("Lihat struk") }}</button></div><strong>{{ formatRupiah(note.amount) }}</strong></li>
+          </ul>
+          <div v-else class="empty-small">
+            <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
+            <p>{{ t("Belum ada pengeluaran untuk kategori ini pada periode tersebut.") }}</p>
+          </div>
+          <NumberedPagination
+            v-if="detail.transactions.length"
+            :page="currentExpensePage"
+            :page-count="expensePageCount"
+            :page-size="pageSize"
+            :total="detail.transactions.length"
+            :navigation-label="'Halaman pengeluaran ' + monthLabel"
+            @change="expensePage = $event"
+          />
         </section>
       </template>
       <template v-else>
-        <div class="metrics summary-metrics" aria-label="Ringkasan anggaran">
-          <div><span>Total anggaran</span><strong>{{ formatRupiah(summary.limit) }}</strong><small>{{ summary.allocated.length }} kategori diatur</small></div>
-          <div><span>Terpakai</span><strong>{{ formatRupiah(summary.spent) }}</strong><small>Pada kategori yang dianggarkan</small></div>
-          <div :class="{ error: summary.remaining < 0 }"><span>{{ summary.remaining < 0 ? 'Melebihi total anggaran' : 'Sisa anggaran' }}</span><strong>{{ formatRupiah(Math.abs(summary.remaining)) }}</strong><small>{{ monthLabel }}</small></div>
+        <div class="metrics summary-metrics" :aria-label="t('Ringkasan anggaran')">
+          <div>
+            <div class="budget-metric-heading">
+              <i class="budget-metric-icon material-symbols-outlined" aria-hidden="true">account_balance_wallet</i>
+              <span>{{ t("Total anggaran") }}</span>
+            </div>
+            <strong>{{ formatRupiah(summary.limit) }}</strong>
+            <small>{{ summary.allocated.length }} {{ t("kategori diatur") }}</small>
+          </div>
+          <div>
+            <div class="budget-metric-heading">
+              <i class="budget-metric-icon material-symbols-outlined" aria-hidden="true">payments</i>
+              <span>{{ t("Terpakai") }}</span>
+            </div>
+            <strong>{{ formatRupiah(summary.spent) }}</strong>
+            <small>{{ t("Pada kategori yang dianggarkan") }}</small>
+          </div>
+          <div :class="{ error: summary.remaining < 0 }">
+            <div class="budget-metric-heading">
+              <i class="budget-metric-icon material-symbols-outlined" aria-hidden="true">{{ summary.remaining < 0 ? 'warning' : 'savings' }}</i>
+              <span>{{ summary.remaining < 0 ? t('Melebihi total anggaran') : t('Sisa anggaran') }}</span>
+            </div>
+            <strong>{{ formatRupiah(Math.abs(summary.remaining)) }}</strong>
+            <small>{{ monthLabel }}</small>
+          </div>
         </div>
-        <div class="section-title"><h3>Anggaran per kategori</h3><span class="muted">{{ monthLabel }}</span></div>
+        <div class="section-title"><h3>{{ t("Anggaran per kategori") }}</h3><span class="muted">{{ monthLabel }}</span></div>
         <div v-if="summary.allocated.length" class="category-cards">
-          <button v-for="item in summary.allocated" :key="item.id" class="category-card" :aria-label="'Lihat anggaran ' + item.label" @click="selected = item.id">
-            <div class="section-title"><span class="category-icon material-symbols-outlined" aria-hidden="true">{{ item.icon }}</span><span class="status" :class="item.status!">{{ budgetStatusLabels[item.status!] }}</span></div>
-            <h4>{{ item.label }}</h4><p class="budget-spent"><strong>{{ formatRupiah(item.spent) }}</strong><span> dari {{ formatRupiah(item.limit) }}</span></p>
-            <p v-if="item.budget?.defaultAccount" class="wallet-preference">Biasanya: {{ noteAccounts.find(account => account.id === item.budget?.defaultAccount)?.label }}</p>
+          <button v-for="item in visibleCategories" :key="item.id" class="category-card" :aria-label="t('Lihat anggaran ') + item.label" @click="selected = item.id">
+            <div class="section-title"><span class="category-icon material-symbols-outlined" aria-hidden="true">{{ item.icon }}</span><span class="status" :class="item.status!">{{ t(budgetStatusLabels[item.status!]) }}</span></div>
+            <h4>{{ categoryLabel(item) }}</h4><p class="budget-spent"><strong>{{ formatRupiah(item.spent) }}</strong><span> {{ t("dari") }} {{ formatRupiah(item.limit) }}</span></p>
+            <p v-if="item.budget?.defaultAccount" class="wallet-preference">{{ t("Biasanya:") }} {{ t(noteAccounts.find(account => account.id === item.budget?.defaultAccount)?.label) }}</p>
             <div class="track" :class="item.status!" aria-hidden="true"><span :style="{ width: item.progress + '%' }" /></div>
-            <div class="card-footer"><span :class="{ error: item.remaining < 0 }">{{ item.remaining < 0 ? 'Lebih ' : 'Sisa ' }}{{ formatRupiah(Math.abs(item.remaining)) }}</span><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></div>
+            <div class="card-footer"><span :class="{ error: item.remaining < 0 }">{{ item.remaining < 0 ? t('Lebih ') : t('Sisa ') }}{{ formatRupiah(Math.abs(item.remaining)) }}</span><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></div>
           </button>
         </div>
-        <div v-else class="empty-state"><span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span><h3>Mulai atur anggaranmu</h3><p>Belum ada anggaran untuk {{ monthLabel }}.<br>Mulai dari satu kategori yang paling sering kamu gunakan.</p><button class="primary" @click="openEditor()">Atur anggaran pertama</button></div>
+        <div v-else class="empty-state"><span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span><h3>{{ t("Mulai atur anggaranmu") }}</h3><p>{{ t("Belum ada anggaran untuk") }} {{ monthLabel }}.<br>{{ t("Mulai dari satu kategori yang paling sering kamu gunakan.") }}</p><button class="primary" @click="openEditor()">{{ t("Atur anggaran pertama") }}</button></div>
+        <NumberedPagination
+          v-if="summary.allocated.length"
+          :page="currentCategoryPage"
+          :page-count="categoryPageCount"
+          :page-size="pageSize"
+          :total="summary.allocated.length"
+          :item-label="t('kategori')"
+          navigation-label="Halaman anggaran per kategori"
+          @change="categoryPage = $event"
+        />
         <section v-if="summary.unbudgeted.length" class="unbudgeted">
-          <div class="section-title"><h3>Pengeluaran tanpa anggaran</h3><strong>{{ formatRupiah(summary.unbudgetedSpent) }}</strong></div>
-          <p class="muted">Pengeluaran ini belum masuk ringkasan anggaran di atas.</p>
-          <div v-for="item in summary.unbudgeted" :key="item.id" class="unbudgeted-row"><span>{{ item.label }}</span><strong>{{ formatRupiah(item.spent) }}</strong><button class="secondary" @click="openEditor(item.id)">Atur Anggaran<span class="sr-only"> {{ item.label }}</span></button></div>
+          <div class="section-title"><h3>{{ t("Pengeluaran tanpa anggaran") }}</h3><strong>{{ formatRupiah(summary.unbudgetedSpent) }}</strong></div>
+          <p class="muted">{{ t("Pengeluaran ini belum masuk ringkasan anggaran di atas.") }}</p>
+          <div v-for="item in summary.unbudgeted" :key="item.id" class="unbudgeted-row"><span>{{ categoryLabel(item) }}</span><strong>{{ formatRupiah(item.spent) }}</strong><button class="secondary" @click="openEditor(item.id)">{{ t("Atur Anggaran") }}<span class="sr-only"> {{ categoryLabel(item) }}</span></button></div>
         </section>
       </template>
     </template>
-    <BaseModal ref="editor" class="budget-editor" :aria-label="mode === 'create' ? 'Buat Anggaran' : 'Ubah Anggaran'">
-      <header class="section-title"><h2 id="budget-editor-title">{{ mode === 'create' ? 'Buat Anggaran' : 'Ubah Anggaran' }}</h2><button class="close-button" aria-label="Tutup form anggaran" @click="requestClose"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></header>
-      <p class="muted">Tentukan batas yang nyaman untuk satu kategori.</p>
+    <BaseModal ref="editor" class="budget-editor" :aria-label="mode === 'create' ? t('Buat Anggaran') : t('Ubah Anggaran')">
+      <header class="section-title"><h2 id="budget-editor-title">{{ mode === 'create' ? t('Buat Anggaran') : t('Ubah Anggaran') }}</h2><button class="close-button" :aria-label="t('Tutup form anggaran')" @click="requestClose"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></header>
+      <p class="muted">{{ t("Tentukan batas yang nyaman untuk satu kategori.") }}</p>
       <form novalidate @submit.prevent="submit">
-        <div class="budget-field"><label for="budget-category">Kategori</label><select id="budget-category" ref="firstInput" v-model="draftCategory" :disabled="mode === 'update'" required><option value="" disabled>Pilih kategori</option><option v-for="item in catalog.expense.filter(item => !item.archived || item.id === draftCategory)" :key="item.id" :value="item.id">{{ item.label }}</option></select></div>
+        <div class="budget-field"><label for="budget-category">{{ t("Kategori") }}</label><select id="budget-category" ref="firstInput" v-model="draftCategory" :disabled="mode === 'update'" required><option value="" disabled>{{ t("Pilih kategori") }}</option><option v-for="item in catalog.expense.filter(item => !item.archived || item.id === draftCategory)" :key="item.id" :value="item.id">{{ categoryLabel(item) }}</option></select></div>
         <CategoryCreator v-if="mode === 'create'" ref="categoryCreator" type="expense" :save="saveCategory" :ready="categoriesReady" @created="draftCategory = $event.id" @dirty="categoryDraftDirty = $event" @editing="categoryCreating = $event" />
-        <label for="budget-month">Bulan anggaran<BudgetMonthInput id="budget-month" v-model="draftMonth" :disabled="mode === 'update'" required /></label>
-        <label for="budget-limit">Batas anggaran (Rp)<input id="budget-limit" v-model="draftLimit" type="text" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="Contoh: 500000" required></label>
+        <label for="budget-month">{{ t("Bulan anggaran") }}<BudgetMonthInput id="budget-month" v-model="draftMonth" :disabled="mode === 'update'" required /></label>
+        <label for="budget-limit">{{ t("Batas anggaran (Rp)") }}<RupiahInput id="budget-limit" v-model="draftLimit" :aria-label="t('Batas anggaran (Rp)')" :min-amount="1" :placeholder="t('Contoh: 500000')" required /></label>
         <div class="budget-field">
-          <label for="budget-default-account">Biasanya bayar dari (opsional)</label>
+          <label for="budget-default-account">{{ t("Biasanya bayar dari (opsional)") }}</label>
           <select id="budget-default-account" v-model="draftAccount" :aria-invalid="!!accountError" :aria-describedby="accountError ? 'budget-default-account-help budget-account-error' : 'budget-default-account-help'">
-            <option value="">Tanpa pilihan default</option>
-            <option v-if="draftAccount && !accounts.some(account => account.id === draftAccount)" :value="draftAccount" disabled>{{ noteAccounts.find(account => account.id === draftAccount)?.label }} (tidak tersedia)</option>
-            <option v-for="account in accounts" :key="account.id" :value="account.id">{{ account.label }} &middot; {{ formatRupiah(account.balance) }}</option>
+            <option value="">{{ t("Tanpa pilihan default") }}</option>
+            <option v-if="draftAccount && !accounts.some(account => account.id === draftAccount)" :value="draftAccount" disabled>{{ t(noteAccounts.find(account => account.id === draftAccount)?.label) }} {{ t("(tidak tersedia)") }}</option>
+            <option v-for="account in accounts" :key="account.id" :value="account.id">{{ t(account.label) }} &middot; {{ formatRupiah(account.balance) }}</option>
           </select>
-          <p id="budget-default-account-help" class="muted">Dompet otomatis terpilih saat mencatat pengeluaran kategori ini. Kamu tetap bisa menggantinya. Mengatur pilihan ini tidak mengurangi saldo.</p>
+          <p id="budget-default-account-help" class="muted">{{ t("Dompet otomatis terpilih saat mencatat pengeluaran kategori ini. Kamu tetap bisa menggantinya. Mengatur pilihan ini tidak mengurangi saldo.") }}</p>
         </div>
-        <p v-if="accountError" id="budget-account-error" class="error" role="alert">{{ accountError }}</p>
-        <p v-if="duplicate" class="error" role="alert">Kategori ini sudah memiliki anggaran pada periode tersebut. Gunakan Ubah Anggaran.</p>
-        <p v-if="formError" class="error" role="alert">{{ formError }}</p>
-        <div v-if="confirmDiscard" class="discard"><p>Isian belum disimpan. Tutup dan buang isian?</p><div class="detail-actions"><button type="button" class="secondary" @click="confirmDiscard = false">Lanjut mengisi</button><button type="button" class="secondary" @click="closeEditor">Buang isian</button></div></div>
-        <div class="editor-footer"><button type="button" class="secondary" @click="requestClose">Batal</button><button class="primary" type="submit" :disabled="saving || !ready || duplicate || categoryCreating || !!accountError" :aria-describedby="accountError ? 'budget-account-error' : undefined">Simpan Anggaran</button></div>
+        <p v-if="accountError" id="budget-account-error" class="error" role="alert">{{ t(accountError) }}</p>
+        <p v-if="duplicate" class="error" role="alert">{{ t("Kategori ini sudah memiliki anggaran pada periode tersebut. Gunakan Ubah Anggaran.") }}</p>
+        <p v-if="formError" class="error" role="alert">{{ t(formError) }}</p>
+        <div v-if="confirmDiscard" class="discard"><p>{{ t("Isian belum disimpan. Tutup dan buang isian?") }}</p><div class="detail-actions"><button type="button" class="secondary" @click="confirmDiscard = false">{{ t("Lanjut mengisi") }}</button><button type="button" class="secondary" @click="closeEditor">{{ t("Buang isian") }}</button></div></div>
+        <div class="editor-footer"><button type="button" class="secondary" @click="requestClose">{{ t("Batal") }}</button><button class="primary" type="submit" :disabled="saving || !ready || duplicate || categoryCreating || !!accountError" :aria-describedby="accountError ? 'budget-account-error' : undefined">{{ t("Simpan Anggaran") }}</button></div>
       </form>
     </BaseModal>
     <ReceiptViewer ref="receiptViewer" />
@@ -219,11 +290,17 @@ button, input, select { font: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
-.budget-warning { display: flex; align-items: flex-start; gap: .75rem; padding: var(--card-padding, 1rem); margin-bottom: var(--space-section, 1.5rem); border: 1px solid color-mix(in srgb, var(--warning) 55%, var(--line)); border-left: 4px solid var(--warning); border-radius: .75rem; background: color-mix(in srgb, var(--warning) 12%, var(--surface)); color: var(--ink); font-size: .85rem; line-height: 1.6; }
+.budget-warning { display: flex; align-items: flex-start; gap: .75rem; padding: .9375rem .875rem; margin-bottom: var(--space-section, 1.5rem); border: 1px solid color-mix(in srgb, var(--warning) 55%, var(--line)); border-left: 4px solid var(--warning); border-radius: .75rem; background: color-mix(in srgb, var(--warning) 12%, var(--surface)); color: var(--ink); font-size: .85rem; line-height: 1.6; }
 .budget-warning > .material-symbols-outlined { flex: none; color: var(--warning); font-size: 1.4rem; }
 .budget-warning strong { display: block; font-weight: 800; }
 .budget-warning p { margin: .25rem 0 0; }
-.page-heading { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-bottom: 1.8rem; }
+.page-heading { display: block; margin-bottom: 1.8rem; }
+.page-heading__eyebrow-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.page-heading__eyebrow-row .eyebrow { white-space: nowrap; }
+.page-heading__date { flex: 0 0 auto; }
+.page-heading__main { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+.page-heading__main > div { min-width: 0; }
+.page-heading__main > .primary { flex: none; }
 .page-heading h2 { margin: .35rem 0 .65rem; font-size: clamp(1.8rem, 4vw, 2.4rem); letter-spacing: -.04em; }
 .page-heading p { color: var(--muted); font-size: .88rem; line-height: 1.6; }
 .page-heading .eyebrow { color: var(--teal); font-size: .7rem; font-weight: 800; letter-spacing: .04em; }
@@ -241,6 +318,10 @@ input, select { width: 100%; box-sizing: border-box; min-height: 2.8rem; padding
 .summary-metrics > div { padding: 1.3rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; }
 .summary-metrics > div:first-child { background: color-mix(in srgb, var(--teal) 8%, var(--surface)); }
 .metrics span, .metrics small { display: block; color: var(--muted); font-size: .75rem; line-height: 1.5; }
+.budget-metric-heading { display: flex; align-items: center; gap: .45rem; }
+.budget-metric-heading > span { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.budget-metric-icon { display: grid; flex: 0 0 2rem; place-items: center; height: 2rem; border-radius: .6rem; color: var(--teal); background: color-mix(in srgb, currentColor 12%, var(--surface)); font-size: 1.1rem; }
+.error .budget-metric-icon { color: var(--danger); }
 .metrics strong { display: block; margin: .7rem 0 .35rem; font-size: clamp(1.1rem, 2vw, 1.7rem); letter-spacing: -.04em; overflow-wrap: anywhere; }
 .metrics small { font-size: .68rem; }
 .section-title { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
@@ -267,6 +348,9 @@ input, select { width: 100%; box-sizing: border-box; min-height: 2.8rem; padding
 .empty-state > .material-symbols-outlined { color: var(--teal); font-size: 2.75rem; margin-bottom: 1rem; }
 .empty-state p { margin: .75rem 0 1.25rem; color: var(--muted); font-size: .85rem; line-height: 1.7; }
 .unbudgeted, .transactions { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
+.transactions { display: flex; flex-direction: column; box-sizing: border-box; min-height: 25rem; }
+.transactions > h3, .transactions > nav { flex: none; }
+.transactions > nav { margin-top: auto; padding-top: .75rem; }
 .muted { color: var(--muted); font-size: .8rem; line-height: 1.6; }
 .unbudgeted > p, .transactions > p { margin-top: .5rem; }
 .unbudgeted-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding-top: 1rem; margin-top: 1rem; border-top: 1px solid var(--line); font-size: .8rem; }
@@ -274,7 +358,8 @@ input, select { width: 100%; box-sizing: border-box; min-height: 2.8rem; padding
 .footnote { margin: 1.5rem 0 0; color: var(--muted); font-size: .73rem; line-height: 1.7; }
 .error { color: var(--danger); }
 .success { margin-bottom: 1rem; color: var(--teal); font-size: .8rem; }
-.back { margin-bottom: .75rem; }
+.text-button.back { margin-bottom: .75rem; padding-inline: .75rem; }
+.text-button.back > .material-symbols-outlined { font-size: 1rem; }
 .detail-card { padding: 1.5rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
 .category-title > div { min-width: 0; overflow-wrap: anywhere; }
 .category-title { min-width: 0; display: flex; align-items: center; gap: .8rem; }
@@ -287,7 +372,9 @@ input, select { width: 100%; box-sizing: border-box; min-height: 2.8rem; padding
 .transactions li > div { min-width: 0; overflow-wrap: anywhere; }
 .transactions li > strong { flex: none; }
 .transactions li p { margin-top: .4rem; color: var(--muted); font-size: .73rem; }
-.empty-small { padding: 1.5rem 0; text-align: center; }
+.empty-small { flex: 1; display: grid; place-content: center; justify-items: center; gap: .45rem; text-align: center; color: var(--muted); font-size: .875rem; }
+.empty-small > .material-symbols-outlined { color: var(--teal); font-size: 2.5rem; }
+.empty-small > p { margin: 0; }
 .budget-editor { margin: auto; padding: 1.5rem; border: 1px solid var(--line); border-radius: 1.2rem; background: var(--surface); color: var(--ink); box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 20%); }
 .budget-editor::backdrop { background: rgb(12 24 22 / 55%); backdrop-filter: blur(4px); }
 .budget-editor h2 { font-size: 1.2rem; }
@@ -297,13 +384,15 @@ input, select { width: 100%; box-sizing: border-box; min-height: 2.8rem; padding
 .editor-footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1.5rem; }
 .discard { padding: .8rem; background: var(--canvas); border-radius: .6rem; border: 1px solid var(--line); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-html.theme-dark .status.safe, html.theme-dark .success, html.theme-dark .text-button, html.theme-dark .eyebrow, html.theme-dark .category-icon, html.theme-dark .card-footer .material-symbols-outlined { color: #74d9cb; }
+html.theme-dark .status.safe, html.theme-dark .success, html.theme-dark .text-button, html.theme-dark .eyebrow, html.theme-dark .category-icon, html.theme-dark .card-footer .material-symbols-outlined { color: var(--teal); }
 html.theme-dark input { color-scheme: dark; }
-html.theme-dark .primary { background: #006a61; border-color: #158f83; }
+html.theme-dark .primary { border-color: var(--teal); }
 @media (max-width: 1200px) { .category-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
-  .page-heading { align-items: flex-start; flex-direction: column; gap: 1rem; }
-  .page-heading > .primary { width: 100%; }
+  .page-heading__eyebrow-row { gap: .35rem; }
+  .page-heading__eyebrow-row .eyebrow { font-size: .58rem; letter-spacing: 0; }
+  .page-heading__main { align-items: flex-start; flex-direction: column; gap: 1rem; }
+  .page-heading__main > .primary { width: 100%; }
   .period-row { align-items: flex-start; flex-direction: column; gap: .75rem; }
   .metrics { grid-template-columns: 1fr; gap: .7rem; }
   .summary-metrics > div { padding: 1rem; }

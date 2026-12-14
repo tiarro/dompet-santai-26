@@ -6,8 +6,9 @@ async function worker(owner = 'current', storageBlocked = false) {
   const handlers: Record<string, (event: any) => void> = {}
   const showNotification = vi.fn()
   const openWindow = vi.fn()
+  const settings = new Map([['owner', owner]])
   const request: any = { result: { transaction: () => {
-    const transaction: any = { objectStore: () => ({ get: () => ({ result: owner }), put: (value: string) => { owner = value; return {} } }) }
+    const transaction: any = { objectStore: () => ({ get: (key: string) => ({ result: settings.get(key) }), put: (value: string, key: string) => { settings.set(key, value); return {} } }) }
     queueMicrotask(() => transaction.oncomplete())
     return transaction
   }, close: () => {} } }
@@ -26,6 +27,16 @@ async function worker(owner = 'current', storageBlocked = false) {
   return { handlers, showNotification, openWindow, push, skipWaiting, claim }
 }
 describe('push worker account and expiry guards', () => {
+  it('persists English separately from the owner and uses it for device reminders', async () => {
+    const w = await worker()
+    let pending: Promise<unknown> | undefined
+    w.handlers.message!({ data: { type: 'APP_LANGUAGE', language: 'en' }, ports: [], waitUntil: (promise: Promise<unknown>) => { pending = promise } })
+    await pending
+    await w.push({ kind: 'notes', owner: 'someone-else', expiresAt: Date.now() + 60000 })
+    expect(w.showNotification).not.toHaveBeenCalled()
+    await w.push({ kind: 'notes', owner: 'current', date: '2026-12-11', expiresAt: Date.now() + 60000 })
+    expect(w.showNotification).toHaveBeenCalledWith('Have you added an entry today?', expect.objectContaining({ lang: 'en', body: expect.stringContaining('record your income') }))
+  })
   it('activates updates while a previous app tab stays open', async () => {
     const w = await worker()
     const pending: Promise<unknown>[] = []

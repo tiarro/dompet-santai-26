@@ -165,6 +165,81 @@ test('savings validates source funds and notes cannot spend deposits again', asy
   await expect(budget.getByRole('button', { name: 'Simpan Anggaran' })).toBeDisabled()
 })
 
+for (const width of [1440, 390]) {
+  test('savings rupiah input preserves edited amounts and validates pasted values at ' + width + 'px', async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await signIn(page)
+    await openSavings(page)
+    await createGoal(page, 'Dana Darurat', '2000000')
+    await selectGoal(page)
+    const dialog = await openTransfer(page, 'deposit', '', 'bank')
+    const input = dialog.getByLabel('Nominal transfer (Rp)')
+    const submit = dialog.getByRole('button', { name: 'Simpan Setoran', exact: true })
+    async function paste(value: string) {
+      await page.evaluate(text => navigator.clipboard.writeText(text), value)
+      await input.focus()
+      await input.press('Control+A')
+      await input.press('Control+V')
+    }
+    await expect(dialog.locator('.rupiah-prefix')).toHaveText('Rp')
+    await input.pressSequentially('150000')
+    await expect(input).toHaveValue('150.000')
+    await input.evaluate((element: HTMLInputElement) => element.setSelectionRange(2, 2))
+    await input.press('2')
+    await expect(input).toHaveValue('1.520.000')
+    await expect.poll(() => input.evaluate((element: HTMLInputElement) => element.selectionStart)).toBe(4)
+
+    await input.fill('12345')
+    await input.evaluate((element: HTMLInputElement) => element.setSelectionRange(3, 3))
+    await input.press('Backspace')
+    await expect(input).toHaveValue('1.345')
+    await input.fill('12345')
+    await input.evaluate((element: HTMLInputElement) => element.setSelectionRange(2, 2))
+    await input.press('Delete')
+    await expect(input).toHaveValue('1.245')
+    await input.fill('000150000')
+    await expect(input).toHaveValue('150.000')
+    await expect.poll(() => input.evaluate((element: HTMLInputElement) => element.selectionStart)).toBe(7)
+
+    for (const text of ['Rp 150.000', 'Rp\u00a0150.000,00', '150000']) {
+      await paste(text)
+      await expect(input).toHaveValue('150.000')
+    }
+    let writes = 0
+    page.on('request', request => { if (request.url().endsWith('/rpc/replace_finance_snapshot')) writes++ })
+    for (const text of ['Rp 1.500,50', '1.50', '-150000']) {
+      await paste(text)
+      await submit.click()
+      await expect(input).toHaveValue('150.000')
+      await expect(input).toHaveAttribute('aria-invalid', 'true')
+      await expect(dialog.getByRole('alert').filter({ hasText: 'Nominal hanya boleh berisi angka tanpa desimal.' })).toBeVisible()
+      expect(writes).toBe(0)
+    }
+    for (const text of ['0', '1000000000000']) {
+      await paste(text)
+      await submit.click()
+      await expect(dialog.getByRole('alert').filter({ hasText: 'Isi nominal rupiah bulat mulai Rp1.' })).toBeVisible()
+      expect(writes).toBe(0)
+    }
+    await paste('Rp 150.000,00')
+    await expect(input).toHaveValue('150.000')
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await expect(dialog.locator('.deposit-preview')).toContainText('7%')
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    expect(await input.evaluate(element => element.getBoundingClientRect().width)).toBeGreaterThan(100)
+    if (width === 390) expect(await input.evaluate(element => getComputedStyle(element).fontSize)).toBe('16px')
+    await dialog.screenshot({ path: 'test-results/savings-rupiah-' + width + '.png' })
+    await submit.click()
+    await expect(dialog).not.toBeVisible()
+    expect(writes).toBe(1)
+    const movements = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).movements, savingsKey)
+    expect(movements).toHaveLength(1)
+    expect(movements[0]).toMatchObject({ amount: 150000, account: 'bank', direction: 'deposit' })
+    await expect(page.locator('.goal-detail .large-amount')).toContainText('150.000')
+  })
+}
+
 test('savings preserves drafts on storage failure and rejects unreadable data', async ({ page }) => {
   await signIn(page)
   await openSavings(page)
@@ -180,7 +255,7 @@ test('savings preserves drafts on storage failure and rejects unreadable data', 
   })
   await dialog.getByRole('button', { name: 'Simpan Setoran' }).click()
   await expect(dialog.getByRole('alert')).toContainText('belum tersimpan')
-  await expect(dialog.getByLabel('Nominal transfer (Rp)')).toHaveValue('10000')
+  await expect(dialog.getByLabel('Nominal transfer (Rp)')).toHaveValue('10.000')
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).movements.length, savingsKey)).toBe(0)
   await page.evaluate(() => { Storage.prototype.setItem = (window as any).__setItem })
   await dialog.getByRole('button', { name: 'Simpan Setoran' }).click()
@@ -214,7 +289,9 @@ test('savings targets persist per account, support mobile themes, editing and re
   await expect(page.locator('.goal-detail')).toContainText('300.000')
   editor = await openTransfer(page, 'deposit', '1000', 'ewallet')
   await editor.getByRole('button', { name: 'Simpan Setoran' }).click()
-  await expect(page.locator('.reminders')).toHaveCount(0)
+  const reminders = page.locator('.reminders')
+  await expect(reminders.getByRole('checkbox')).toHaveCount(0)
+  await expect(reminders.getByText('Sudah ada setoran bulan ini.')).toBeVisible()
   const light = await page.locator('.goal-detail').evaluate(el => getComputedStyle(el).backgroundColor)
   await page.screenshot({ path: 'test-results/savings-mobile-light.png', fullPage: true })
   await page.getByRole('button', { name: 'Gunakan mode gelap', exact: true }).click()
@@ -242,6 +319,125 @@ test('savings targets persist per account, support mobile themes, editing and re
   await expect(page.getByRole('button', { name: 'Lihat target Laptop' })).toBeVisible()
 })
 
+for (const width of [1440, 390]) {
+  test(`reminder help paginates explanations and resets after reopening or eligibility changes at ${width}px`, async ({ page }) => {
+    test.setTimeout(60000)
+    await page.setViewportSize({ width, height: 900 })
+    await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }))
+    await page.route('https://fonts.gstatic.com/**', route => route.abort())
+    await page.addInitScript(key => {
+      const base = { target: 100000, icon: 'savings', deadline: '', reminderDay: 0, archived: false, deleted: false, revision: 1, createdAt: new Date().toISOString() }
+      localStorage.setItem(key, JSON.stringify({ version: 1, movements: [], goals: [
+        { ...base, id: 'emergency', name: 'Dana Darurat' },
+        { ...base, id: 'college', name: 'Kuliah Sarjana' },
+        { ...base, id: 'car', name: 'Mobil Listrik' },
+        { ...base, id: 'due', name: 'Tujuan jatuh tempo', reminderDay: 1 },
+      ] }))
+    }, savingsKey)
+    await signIn(page)
+    await openSavings(page)
+    const reminders = page.locator('.savings-reminder-panel')
+    const help = reminders.locator('.reminder-help')
+    const summary = help.locator('summary')
+    const nav = help.getByRole('navigation', { name: 'Halaman penjelasan target tabungan', exact: true })
+    const items = help.locator('li > strong')
+    const due = reminders.getByRole('checkbox', { name: /Tujuan jatuh tempo/ })
+    await expect(due).toBeChecked()
+    await summary.click()
+    await expect(items).toHaveText(['Dana Darurat', 'Kuliah Sarjana'])
+    await expect(nav.getByRole('button', { name: 'Halaman sebelumnya' })).toBeDisabled()
+    await expect(nav.getByRole('status')).toHaveText('1 / 2')
+    await nav.getByRole('button', { name: 'Halaman berikutnya' }).click()
+    await expect(items).toHaveText(['Mobil Listrik'])
+    await expect(nav.getByRole('status')).toHaveText('2 / 2')
+    await expect(nav.getByRole('button', { name: 'Halaman berikutnya' })).toBeDisabled()
+    await nav.getByRole('button', { name: 'Halaman sebelumnya' }).click()
+    await expect(items).toHaveText(['Dana Darurat', 'Kuliah Sarjana'])
+    await nav.getByRole('button', { name: 'Halaman berikutnya' }).click()
+    await expect(items).toHaveText(['Mobil Listrik'])
+    expect(await help.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await help.screenshot({ path: 'test-results/reminder-help-pagination-' + width + '.png' })
+    await summary.click()
+    await expect(help).toHaveJSProperty('open', false)
+    await summary.click()
+    await expect(items).toHaveText(['Dana Darurat', 'Kuliah Sarjana'])
+    await expect(nav.getByRole('status')).toHaveText('1 / 2')
+    await expect(due).toBeChecked()
+    await nav.getByRole('button', { name: 'Halaman berikutnya' }).click()
+    await page.getByRole('button', { name: 'Lihat target Mobil Listrik', exact: true }).click()
+    await page.locator('.goal-detail').getByRole('button', { name: 'Ubah Target', exact: true }).click()
+    const editor = page.getByRole('dialog', { name: 'Ubah Target', exact: true })
+    await editor.getByRole('combobox', { name: 'Pengingat bulanan', exact: true }).selectOption('1')
+    await editor.getByRole('button', { name: 'Simpan Target', exact: true }).click()
+    await expect(editor).not.toBeVisible()
+    await expect(items).toHaveText(['Dana Darurat', 'Kuliah Sarjana'])
+    await expect(nav).toHaveCount(0)
+    await expect(reminders.getByRole('checkbox')).toHaveCount(2)
+    await expect(due).toBeChecked()
+  })
+}
+
+test('reminder panel updates estimates and saves the selected targets together', async ({ page }) => {
+  await page.addInitScript(key => {
+    const now = new Date()
+    const month = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0')
+    const deadline = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+    const goal = { icon: 'savings', reminderDay: 1, archived: false, deleted: false, revision: 1, createdAt: now.toISOString() }
+    localStorage.setItem(key, JSON.stringify({
+      version: 1, movements: [], goals: [
+        { ...goal, id: 'fund-a', name: 'Dana Darurat', target: 150000, deadline: month + '-' + deadline },
+        { ...goal, id: 'fund-b', name: 'Kuliah Sarjana', target: 100000, deadline: month + '-' + deadline },
+        { ...goal, id: 'fund-c', name: 'Asuransi', target: 200000, deadline: '' },
+        { ...goal, id: 'fund-d', name: 'Mobil Listrik', target: 200000, deadline: '', reminderDay: 0 },
+      ],
+    }))
+  }, savingsKey)
+  await signIn(page)
+  await openSavings(page)
+  const reminders = page.locator('.reminders')
+  const education = reminders.getByRole('checkbox', { name: /Kuliah Sarjana/ })
+  await expect(reminders.getByRole('status')).toContainText('3 tujuan dipilih')
+  await expect(reminders.getByRole('status')).toContainText('250.000')
+  await reminders.getByText('Kapan target muncul di sini?', { exact: true }).click()
+  await expect(reminders.getByText('Mobil Listrik', { exact: true })).toBeVisible()
+  await expect(reminders.getByText('Pengingat bulanan belum diaktifkan. Atur di Ubah Target.')).toBeVisible()
+  await reminders.getByText('Kuliah Sarjana', { exact: true }).click()
+  await expect(reminders.getByRole('status')).toContainText('2 tujuan dipilih')
+  await expect(reminders.getByRole('status')).toContainText('150.000')
+  await page.getByRole('button', { name: 'Gunakan mode gelap', exact: true }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  let writes = 0
+  page.on('request', request => { if (request.url().endsWith('/rpc/replace_finance_snapshot')) writes++ })
+  await reminders.getByRole('button', { name: 'Tambah tabungan', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Tambah Tabungan', exact: true })
+  const submit = dialog.getByRole('button', { name: 'Simpan Setoran' })
+  await expect(dialog.getByLabel('Dana Darurat')).toHaveValue('150.000')
+  await expect(dialog.getByLabel('Kuliah Sarjana')).toHaveCount(0)
+  await expect(submit).toBeDisabled()
+  await dialog.getByLabel('Asuransi').fill('350000')
+  await expect(dialog.getByRole('alert')).toContainText('Saldo dompet sumber tidak cukup')
+  await expect(submit).toBeDisabled()
+  expect(writes).toBe(0)
+  await dialog.getByLabel('Asuransi').fill('50000')
+  await expect(dialog.getByLabel('Asuransi')).toHaveValue('50.000')
+  await expect(dialog.locator('.rupiah-prefix')).toHaveText(['Rp', 'Rp'])
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await dialog.screenshot({ path: 'test-results/savings-rupiah-multiple-mobile-dark.png' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await dialog.screenshot({ path: 'test-results/savings-rupiah-multiple-desktop-dark.png' })
+  await submit.click()
+  await expect(dialog).not.toBeVisible()
+  expect(writes).toBe(1)
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).movements, savingsKey)
+  expect(saved).toMatchObject([
+    { goalId: 'fund-a', amount: 150000, account: 'cash' },
+    { goalId: 'fund-c', amount: 50000, account: 'cash' },
+  ])
+  await expect(reminders.getByRole('checkbox')).toHaveCount(1)
+  await expect(education).not.toBeChecked()
+})
+
 test('savings rejects concurrent deposits across tabs so money cannot fund two targets', async ({ page, context }) => {
   test.setTimeout(60000)
   await signIn(page)
@@ -266,7 +462,7 @@ test('savings rejects concurrent deposits across tabs so money cannot fund two t
   await expect.poll(async () => Number(await firstDialog.isVisible()) + Number(await secondDialog.isVisible())).toBe(1)
   const remaining = await firstDialog.isVisible() ? firstDialog : secondDialog
   await expect(remaining.getByRole('alert').filter({ hasText: /Data cloud berubah|Saldo dompet sumber tidak cukup/ }).first()).toBeVisible()
-  await expect(remaining.getByLabel('Nominal transfer (Rp)')).toHaveValue('300000')
+  await expect(remaining.getByLabel('Nominal transfer (Rp)')).toHaveValue('300.000')
   await second.close()
 })
 
@@ -304,6 +500,76 @@ test('savings prevents deleting income that has already funded a target and reje
   await detail.getByRole('button', { name: 'Ya, Hapus Catatan' }).click()
   await expect(detail.getByRole('alert')).toContainText('saldo Tunai tidak cukup')
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).length, notesKey)).toBe(1)
+})
+
+test('savings target tabs and history paginate independently and reset filtered pages', async ({ page }) => {
+  test.setTimeout(60000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(key => {
+    const now = new Date()
+    const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')
+    const base = { target: 1000, icon: 'savings', deadline: '', reminderDay: 0, archived: false, deleted: false, revision: 1, createdAt: now.toISOString() }
+    const goals = [
+      ...Array.from({ length: 10 }, (_, index) => ({ ...base, id: 'active-' + index, name: 'Aktif ' + (index + 1) })),
+      ...Array.from({ length: 10 }, (_, index) => ({ ...base, id: 'completed-' + index, name: 'Tercapai ' + (index + 1) })),
+      ...Array.from({ length: 10 }, (_, index) => ({ ...base, id: 'archived-' + index, name: 'Arsip ' + (index + 1), archived: true })),
+    ]
+    const movement = { direction: 'deposit', amount: 1000, account: 'bank', date, description: '', createdAt: now.toISOString() }
+    const movements = [
+      ...Array.from({ length: 12 }, (_, index) => ({ ...movement, id: 'small-' + index, goalId: 'active-0', amount: 1 })),
+      ...goals.slice(10).map(goal => ({ ...movement, id: 'fund-' + goal.id, goalId: goal.id })),
+    ]
+    localStorage.setItem(key, JSON.stringify({ version: 1, goals, movements }))
+  }, savingsKey)
+  await signIn(page)
+  await openSavings(page)
+  const tabs = page.getByRole('group', { name: 'Status target' })
+  const targets = page.getByRole('navigation', { name: 'Halaman target tabungan' })
+  const history = page.getByRole('navigation', { name: 'Halaman riwayat tabungan' })
+  const cards = page.locator('.target-card')
+  const records = page.locator('.savings-history li')
+  await expect(cards).toHaveCount(9)
+  await expect(targets.getByRole('status')).toHaveText('1–9 dari 20 target')
+  await expect(records).toHaveCount(9)
+  await expect(history.getByRole('status')).toHaveText('1–9 dari 32 transaksi')
+  await expect(page.locator('.savings-summary')).toContainText('20.012')
+  await targets.getByRole('button', { name: 'Halaman 3', exact: true }).click()
+  await expect(cards).toHaveCount(2)
+  await expect(targets.getByRole('status')).toHaveText('19–20 dari 20 target')
+  await history.getByRole('button', { name: 'Halaman 2', exact: true }).click()
+  await tabs.getByRole('button', { name: /^Tercapai/ }).click()
+  await expect(cards).toHaveCount(9)
+  await expect(targets.getByRole('status')).toHaveText('1–9 dari 10 target')
+  await expect(history.getByRole('status')).toHaveText('10–18 dari 32 transaksi')
+  await targets.getByRole('button', { name: 'Halaman 2', exact: true }).click()
+  await expect(cards).toHaveCount(1)
+  await expect(cards).toContainText('Tercapai 10')
+  await tabs.getByRole('button', { name: /^Arsip/ }).click()
+  await expect(cards).toHaveCount(9)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(targets.getByText('1 / 2', { exact: true })).toBeVisible()
+  await targets.getByRole('button', { name: 'Halaman berikutnya' }).click()
+  await expect(cards).toHaveCount(1)
+  await expect(cards).toContainText('Arsip 10')
+  await page.getByLabel('Riwayat target', { exact: true }).selectOption('active-0')
+  await expect(history.getByRole('status')).toHaveText('1–9 dari 12 transaksi')
+  await history.getByRole('button', { name: 'Halaman berikutnya' }).click()
+  await expect(records).toHaveCount(3)
+  await expect(history.getByRole('status')).toHaveText('10–12 dari 12 transaksi')
+  await expect(targets.getByRole('status')).toHaveText('10–10 dari 10 target')
+  await page.getByLabel('Riwayat target', { exact: true }).selectOption('completed-0')
+  await expect(records).toHaveCount(1)
+  await expect(history.getByRole('status')).toHaveText('1–1 dari 1 transaksi')
+  await expect(history.getByRole('button', { name: 'Halaman berikutnya' })).toBeDisabled()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await selectGoal(page, 'Arsip 10')
+  await page.getByRole('button', { name: 'Aktifkan Target', exact: true }).click()
+  await page.getByRole('button', { name: 'Ya, Aktifkan', exact: true }).click()
+  await page.getByRole('button', { name: 'Semua target', exact: true }).click()
+  await expect(cards).toHaveCount(9)
+  await expect(targets.getByRole('status')).toHaveText('1–9 dari 9 target')
+  await expect(targets.getByRole('button', { name: 'Halaman sebelumnya' })).toBeDisabled()
+  await expect(page.locator('.savings-summary')).toContainText('20.012')
 })
 
 test('savings route requires login', async ({ page }) => {

@@ -1,10 +1,13 @@
 <script setup lang="ts">
+
 import { maxNoteAmount } from '~/utils/notes'
+const { t } = useAppLanguage()
+
 const route = useRoute()
 const activeStep = computed(() => route.query.step === '3' ? 3 : route.query.step === '2' ? 2 : 1)
 const backTarget = computed(() => activeStep.value === 3 ? '/onboarding?step=2' : activeStep.value === 2 ? '/onboarding' : '/login')
 const backLabel = computed(() => activeStep.value > 1 ? 'Kembali ke langkah ' + (activeStep.value - 1) : 'Kembali ke halaman masuk')
-useHead(() => ({ title: activeStep.value === 3 ? 'Dompet Santai - Onboarding Selesai' : 'Dompet Santai - Onboarding' }))
+useHead(() => ({ title: t(activeStep.value === 3 ? 'Dompet Santai - Onboarding Selesai' : 'Dompet Santai - Onboarding') }))
 const draft = useState('onboarding-step-one', () => ({ nickname: '', goal: '' }))
 const finances = useState('onboarding-step-two', () => ({ payday: '25', balance: '', accounts: ['cash', 'bank', 'ewallet'] }))
 const cloud = useCloudFinance()
@@ -38,6 +41,9 @@ const attempted = ref(false)
 const heading = ref<HTMLHeadingElement | null>(null)
 const nicknameInput = ref<HTMLInputElement | null>(null)
 const balanceInput = ref<HTMLInputElement | null>(null)
+const balanceFormatError = ref(false)
+const balanceModel = computed({ get: () => finances.value.balance, set: value => { finances.value.balance = value } })
+const { display: balanceDisplay, beforeInput: beforeBalanceInput, onInput: onBalanceInput, onPaste: pasteBalance } = useRupiahInput(balanceModel, balanceFormatError, true)
 const goalInputs = ref<HTMLInputElement[]>([])
 const accountInputs = ref<HTMLInputElement[]>([])
 const goals = [
@@ -55,13 +61,14 @@ const accountTypes = [
 const nameError = computed(() => attempted.value && !draft.value.nickname.trim())
 const goalError = computed(() => attempted.value && !draft.value.goal)
 const balanceValue = computed(() => {
+  if (balanceFormatError.value) return null
   const text = finances.value.balance.trim()
   if (!text) return null
   if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(text)) return null
   const value = Number(text.replaceAll('.', ''))
   return Number.isSafeInteger(value) && value <= maxNoteAmount ? value : null
 })
-const balanceError = computed(() => attempted.value && balanceValue.value === null)
+const balanceError = computed(() => balanceFormatError.value || attempted.value && balanceValue.value === null)
 const accountsError = computed(() => attempted.value && finances.value.accounts.length === 0)
 function formatBalance() {
   if (balanceValue.value !== null) finances.value.balance = new Intl.NumberFormat('id-ID').format(balanceValue.value)
@@ -92,12 +99,12 @@ async function continueOnboarding() {
     <div class="onboarding-page">
       <div class="onboarding-progress">
         <div class="step-navigation">
-          <NuxtLink class="back-button" :to="backTarget" :aria-label="backLabel">
+          <NuxtLink class="back-button" :to="backTarget" :aria-label="t(backLabel)">
             <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></NuxtLink>
-          <span>Langkah {{ activeStep }} dari 3</span>
-          <ThemeToggle />
+          <span>{{ t("Langkah") }} {{ activeStep }} {{ t("dari 3") }}</span>
+          <div class="onboarding-preferences"><LanguageSelect compact /><ThemeToggle /></div>
         </div>
-        <div class="progress-track" role="progressbar" aria-label="Progres onboarding" :aria-valuenow="activeStep" :aria-valuemin="0" :aria-valuemax="3" :aria-valuetext="'Langkah ' + activeStep + ' dari 3'">
+        <div class="progress-track" role="progressbar" :aria-label="t('Progres onboarding')" :aria-valuenow="activeStep" :aria-valuemin="0" :aria-valuemax="3" :aria-valuetext="t('Langkah {step} dari 3', { step: activeStep })">
           <div class="progress-fill" :style="{ width: (activeStep / 3 * 100) + '%' }" />
         </div>
       </div>
@@ -105,8 +112,8 @@ async function continueOnboarding() {
         <div v-if="activeStep === 1" class="welcome-illustration" aria-hidden="true">
           <span class="material-symbols-outlined">person_celebrate</span>
         </div>
-        <h1 ref="heading" tabindex="-1">{{ activeStep === 1 ? 'Halo! Mari kenalan dengan kebiasaanmu.' : 'Yuk, rapikan uang kamu pelan-pelan.' }}</h1>
-        <p class="intro-copy">{{ activeStep === 1 ? 'Bantu kami menyesuaikan pengalamanmu agar pengelolaan uang jadi lebih santai.' : 'Ceritakan sedikit soal keuanganmu sekarang. Santai aja, bisa diubah nanti kok.' }}</p>
+        <h1 ref="heading" tabindex="-1">{{ activeStep === 1 ? t('Halo! Mari kenalan dengan kebiasaanmu.') : t('Yuk, rapikan uang kamu pelan-pelan.') }}</h1>
+        <p class="intro-copy">{{ activeStep === 1 ? t('Bantu kami menyesuaikan pengalamanmu agar pengelolaan uang jadi lebih santai.') : t('Ceritakan sedikit soal keuanganmu sekarang. Santai aja, bisa diubah nanti kok.') }}</p>
       </header>
 
       <form v-if="activeStep < 3" class="onboarding-form" novalidate @submit.prevent="continueOnboarding">
@@ -115,8 +122,8 @@ async function continueOnboarding() {
           <div class="question-heading">
             <span class="question-icon material-symbols-outlined" aria-hidden="true">badge</span>
             <div>
-              <h2 id="nickname-heading"><label for="onboarding-nickname">Siapa nama panggilanmu?</label></h2>
-              <p id="nickname-help">Biar kami bisa menyapamu dengan akrab.</p>
+              <h2 id="nickname-heading"><label for="onboarding-nickname">{{ t("Siapa nama panggilanmu?") }}</label></h2>
+              <p id="nickname-help">{{ t("Biar kami bisa menyapamu dengan akrab.") }}</p>
             </div>
           </div>
           <input
@@ -128,20 +135,20 @@ async function continueOnboarding() {
             type="text"
             autocomplete="nickname"
             maxlength="50"
-            placeholder="Contoh: Budi"
+            :placeholder="t('Contoh: Budi')"
             required
             :aria-invalid="nameError"
             :aria-describedby="nameError ? 'nickname-help nickname-error' : 'nickname-help'"
           />
-          <p v-if="nameError" id="nickname-error" class="field-error" role="alert">Isi nama panggilanmu terlebih dahulu.</p>
+          <p v-if="nameError" id="nickname-error" class="field-error" role="alert">{{ t("Isi nama panggilanmu terlebih dahulu.") }}</p>
         </section>
 
         <section class="question-card" aria-labelledby="goal-heading">
           <div class="question-heading">
             <span class="question-icon material-symbols-outlined" aria-hidden="true">target</span>
             <div>
-              <h2 id="goal-heading">Apa tujuan utamamu?</h2>
-              <p id="goal-help">Pilih alasan kamu menggunakan Dompet Santai.</p>
+              <h2 id="goal-heading">{{ t("Apa tujuan utamamu?") }}</h2>
+              <p id="goal-help">{{ t("Pilih alasan kamu menggunakan Dompet Santai.") }}</p>
             </div>
           </div>
           <div class="goal-options" role="radiogroup" aria-labelledby="goal-heading" :aria-describedby="goalError ? 'goal-help goal-error' : 'goal-help'" :aria-invalid="goalError" aria-required="true">
@@ -149,11 +156,11 @@ async function continueOnboarding() {
               <input ref="goalInputs" v-model="draft.goal" class="goal-radio" type="radio" name="goal" :value="goal.value" required />
               <span class="goal-content">
                 <span class="material-symbols-outlined" aria-hidden="true">{{ goal.icon }}</span>
-                <span>{{ goal.label }}</span>
+                <span>{{ t(goal.label) }}</span>
               </span>
             </label>
           </div>
-          <p v-if="goalError" id="goal-error" class="field-error" role="alert">Pilih salah satu tujuanmu.</p>
+          <p v-if="goalError" id="goal-error" class="field-error" role="alert">{{ t("Pilih salah satu tujuanmu.") }}</p>
         </section>
 
                 </template>
@@ -162,14 +169,14 @@ async function continueOnboarding() {
             <div class="question-heading">
               <span class="question-icon material-symbols-outlined" aria-hidden="true">event</span>
               <div>
-                <h2 id="payday-heading"><label for="onboarding-payday">Kapan biasanya gajian?</label></h2>
-                <p id="payday-help">Biar kita bisa reset budget bulananmu di tanggal ini.</p>
+                <h2 id="payday-heading"><label for="onboarding-payday">{{ t("Kapan biasanya gajian?") }}</label></h2>
+                <p id="payday-help">{{ t("Biar kita bisa reset budget bulananmu di tanggal ini.") }}</p>
               </div>
             </div>
             <div class="payday-select-wrap">
               <select id="onboarding-payday" v-model="finances.payday" class="payday-select" name="payday" aria-describedby="payday-help">
-                <option v-for="day in 31" :key="day" :value="String(day)">Tanggal {{ day }}</option>
-                <option value="last">Akhir Bulan</option>
+                <option v-for="day in 31" :key="day" :value="String(day)">{{ t("Tanggal") }} {{ day }}</option>
+                <option value="last">{{ t("Akhir Bulan") }}</option>
               </select>
               <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
             </div>
@@ -178,22 +185,22 @@ async function continueOnboarding() {
             <div class="question-heading">
               <span class="question-icon material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>
               <div>
-                <h2 id="balance-heading"><label for="onboarding-balance">Berapa saldo awal yang ingin dicatat?</label></h2>
-                <p id="balance-help">Isi total saldo saat ini, atau masukkan 0 untuk mulai mencatat dari nol.</p>
+                <h2 id="balance-heading"><label for="onboarding-balance">{{ t("Berapa saldo awal yang ingin dicatat?") }}</label></h2>
+                <p id="balance-help">{{ t("Isi total saldo saat ini, atau masukkan 0 untuk mulai mencatat dari nol.") }}</p>
               </div>
             </div>
             <div class="balance-field" :class="{ 'balance-field--invalid': balanceError }">
-              <span id="balance-currency">Rp</span>
-              <input id="onboarding-balance" ref="balanceInput" v-model="finances.balance" name="balance" title="Masukkan rupiah bulat dari 0 hingga 999.999.999.999." type="text" inputmode="numeric" maxlength="25" placeholder="Masukkan saldo atau 0" autocomplete="off" :aria-invalid="balanceError" :aria-describedby="balanceError ? 'balance-currency balance-help balance-error' : 'balance-currency balance-help'" @blur="formatBalance" />
+              <span id="balance-currency" aria-hidden="true">Rp</span>
+              <input id="onboarding-balance" ref="balanceInput" :value="balanceDisplay" name="balance" :title="t('Masukkan rupiah bulat dari 0 hingga 999.999.999.999.')" type="text" inputmode="numeric" maxlength="24" :placeholder="t('Masukkan saldo atau 0')" autocomplete="off" :aria-invalid="balanceError" :aria-describedby="balanceError ? 'balance-help balance-error' : 'balance-help'" @beforeinput="beforeBalanceInput" @input="onBalanceInput" @paste="pasteBalance" @blur="formatBalance" />
             </div>
-            <p v-if="balanceError" id="balance-error" class="field-error" role="alert">Masukkan saldo awal yang valid, atau isi 0 untuk mulai dari nol.</p>
+            <p v-if="balanceError" id="balance-error" class="field-error" role="alert">{{ t("Masukkan saldo awal yang valid, atau isi 0 untuk mulai dari nol.") }}</p>
           </section>
           <section class="question-card accounts-card" aria-labelledby="accounts-heading">
             <div class="question-heading">
               <span class="question-icon material-symbols-outlined" aria-hidden="true">category</span>
               <div>
-                <h2 id="accounts-heading">Uangnya disimpan di mana aja?</h2>
-                <p id="accounts-help">Pilih dompet yang aktif. Total saldo awal akan disimpan utuh di dompet pertama yang dipilih.</p>
+                <h2 id="accounts-heading">{{ t("Uangnya disimpan di mana aja?") }}</h2>
+                <p id="accounts-help">{{ t("Pilih dompet yang aktif. Total saldo awal akan disimpan utuh di dompet pertama yang dipilih.") }}</p>
               </div>
             </div>
             <div class="account-options" role="group" aria-labelledby="accounts-heading" :aria-describedby="accountsError ? 'accounts-help accounts-error' : 'accounts-help'">
@@ -201,18 +208,18 @@ async function continueOnboarding() {
                 <input ref="accountInputs" v-model="finances.accounts" class="goal-radio" type="checkbox" name="accounts" :value="account.value" :aria-invalid="accountsError" />
                 <span class="goal-content account-content">
                   <span class="material-symbols-outlined" aria-hidden="true">{{ account.icon }}</span>
-                  <span>{{ account.label }}</span>
+                  <span>{{ t(account.label) }}</span>
                 </span>
               </label>
             </div>
-            <p v-if="accountsError" id="accounts-error" class="field-error" role="alert">Pilih minimal satu tempat penyimpanan uang.</p>
+            <p v-if="accountsError" id="accounts-error" class="field-error" role="alert">{{ t("Pilih minimal satu tempat penyimpanan uang.") }}</p>
           </section>
         </template>
 
 
         <footer class="onboarding-footer">
           <button class="continue-button" type="submit">
-            <span>Lanjut</span>
+            <span>{{ t("Lanjut") }}</span>
             <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
           </button>
         </footer>
@@ -222,25 +229,23 @@ async function continueOnboarding() {
           <img
             class="completion-illustration"
             src="/onboarding-complete.jpg"
-            alt="Seseorang bersantai sambil memegang ponsel dengan tanda centang hijau."
+            :alt="t('Seseorang bersantai sambil memegang ponsel dengan tanda centang hijau.')"
             width="512"
             height="279"
             fetchpriority="high"
           />
-          <h1 id="completion-heading" ref="heading" tabindex="-1">Semua Siap! Mari Mulai Hidup Santai.</h1>
+          <h1 id="completion-heading" ref="heading" tabindex="-1">{{ t("Semua Siap! Mari Mulai Hidup Santai.") }}</h1>
           <p class="completion-copy">
-            Terima kasih<span v-if="draft.nickname.trim()">, {{ draft.nickname.trim() }}</span>.
-            Dompet Santai siap membantumu mengatur pengeluaran harian.
-            Siap untuk mencatat transaksi pertamamu?
+            {{ t("Terima kasih") }}<span v-if="draft.nickname.trim()">, {{ draft.nickname.trim() }}</span>{{ t(". Dompet Santai siap membantumu mengatur pengeluaran harian. Siap untuk mencatat transaksi pertamamu?") }}
           </p>
         </div>
         <footer class="completion-footer">
           <button class="continue-button completion-button" type="button" :disabled="completing" @click="completeOnboarding">
-            <span>Mulai Sekarang</span>
+            <span>{{ t("Mulai Sekarang") }}</span>
             <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
           </button>
         </footer>
-        <p v-if="completionError" class="field-error" role="alert">{{ completionError }}</p>
+        <p v-if="completionError" class="field-error" role="alert">{{ t(completionError) }}</p>
       </section>
     </div>
   </div>
@@ -273,16 +278,16 @@ async function continueOnboarding() {
   -webkit-font-smoothing: antialiased;
 }
 html.theme-dark .onboarding-backdrop {
-  --primary: #74d9cb;
-  --primary-hover: #a2f1e4;
-  --on-primary: #00201d;
+  --primary: #b69afa;
+  --primary-hover: #d0bdff;
+  --on-primary: #211832;
   --ink: #e1e4e1;
   --muted: #c0c8c4;
   --canvas: #121615;
   --surface: #1c2120;
   --card: #242b28;
-  --line: #424a47;
-  --line-hover: #687770;
+  --line: #423a50;
+  --line-hover: #7c6a96;
   --track: #343d38;
   --accent-soft: #1e4d47;
   --selected: #233e37;
@@ -300,6 +305,12 @@ html.theme-dark .onboarding-backdrop {
 }
 .onboarding-progress { padding: 24px 20px 0; }
 .step-navigation { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; color: var(--muted); font-size: 14px; font-weight: 500; line-height: 20px; }
+.step-navigation > span { white-space: nowrap; }
+.onboarding-preferences { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; min-width: 0; }
+@media (max-width: 380px) {
+  .step-navigation { flex-wrap: wrap; }
+  .onboarding-preferences { flex-basis: 100%; }
+}
 .back-button { display: grid; flex-shrink: 0; width: 40px; height: 40px; place-items: center; border-radius: 50%; color: inherit; text-decoration: none; transition: background .2s; }
 .back-button:hover { background: var(--card); }
 .back-button:focus-visible, .continue-button:focus-visible { outline: 3px solid var(--primary); outline-offset: 4px; }

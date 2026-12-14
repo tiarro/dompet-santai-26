@@ -1,5 +1,6 @@
 import type { CategoryCatalog } from './categories'
 import { noteAccounts, type MoneyNote } from './notes'
+import { translate, translateCategory, type AppLanguage } from './language'
 
 function csvCell(value: string | number) {
   let text = String(value)
@@ -7,14 +8,15 @@ function csvCell(value: string | number) {
   return '"' + text.replaceAll('"', '""') + '"'
 }
 
-export function transactionReportCsv(notes: MoneyNote[], catalog: CategoryCatalog) {
+export function transactionReportCsv(notes: MoneyNote[], catalog: CategoryCatalog, language: AppLanguage = 'id') {
+  const t = (text: string) => translate(language, text)
   const rows = [
-    ['Tanggal', 'Jenis', 'Kategori', 'Dompet', 'Nominal (Rp)', 'Keterangan'],
+    ['Tanggal', 'Jenis', 'Kategori', 'Dompet', 'Nominal (Rp)', 'Keterangan'].map(t),
     ...notes.map(note => [
       note.date,
-      note.type === 'income' ? 'Pemasukan' : 'Pengeluaran',
-      catalog[note.type].find(category => category.id === note.category)?.label ?? 'Kategori tidak tersedia',
-      noteAccounts.find(account => account.id === note.account)?.label ?? 'Dompet tidak tersedia',
+      t(note.type === 'income' ? 'Pemasukan' : 'Pengeluaran'),
+      translateCategory(language, catalog[note.type].find(category => category.id === note.category)),
+      t(noteAccounts.find(account => account.id === note.account)?.label ?? 'Dompet tidak tersedia'),
       note.amount,
       note.description,
     ]),

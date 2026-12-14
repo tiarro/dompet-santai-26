@@ -101,6 +101,67 @@ test('expense saves once, updates the dashboard, survives remount and supports u
   await expect(page.locator('.summary-card').filter({ hasText: 'Saldo Nyata' })).toContainText(/8\.400\.000/)
 })
 
+for (const width of [390, 1440]) {
+  test(`amount rejects letters and invalid pasted values without changing money at ${width}px`, async ({ page }) => {
+    test.setTimeout(60000)
+    await page.setViewportSize({ width, height: 900 })
+    await signIn(page)
+    let writes = 0
+    page.on('request', request => { if (request.url().endsWith('/rpc/replace_finance_snapshot')) writes++ })
+    for (const [index, type] of ['Pengeluaran', 'Pemasukan'].entries()) {
+      const dialog = await openNote(page)
+      await dialog.getByRole('radio', { name: type, exact: true }).check()
+      const amount = dialog.getByLabel('Nominal dalam rupiah')
+      await amount.pressSequentially('12abc34')
+      await expect(amount).toHaveValue('1.234')
+      await amount.evaluate(input => (input as HTMLInputElement).setSelectionRange(2, 2))
+      await amount.press('9')
+      await expect(amount).toHaveValue('19.234')
+      expect(await amount.evaluate(input => (input as HTMLInputElement).selectionStart)).toBe(2)
+      await amount.press('Backspace')
+      await expect(amount).toHaveValue('1.234')
+      await amount.fill('')
+      await expect(amount).toHaveValue('')
+      await amount.fill('50000')
+      const paste = async (text: string) => {
+        await amount.evaluate((input, text) => {
+          const field = input as HTMLInputElement
+          field.setSelectionRange(0, field.value.length)
+          const clipboardData = new DataTransfer()
+          clipboardData.setData('text/plain', text)
+          field.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
+        }, text)
+      }
+      for (const invalid of ['abc123', '-25000', '1e6', '12,50', '1.23', '12.00']) {
+        await paste(invalid)
+        await expect(amount).toHaveValue('50.000')
+        await expect(amount).toHaveAttribute('aria-invalid', 'true')
+        await expect(dialog.getByText('Nominal hanya boleh berisi angka tanpa desimal.', { exact: true })).toBeVisible()
+      }
+      // Inputs without a cancellable beforeinput event must also keep the last valid value.
+      await amount.evaluate(input => {
+        const field = input as HTMLInputElement
+        field.value = '50abc000'
+        field.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'abc', inputType: 'insertText' }))
+      })
+      await expect(amount).toHaveValue('50.000')
+      await dialog.getByRole('radio', { name: type === 'Pemasukan' ? 'Gaji' : 'Makan & Minum', exact: true }).check()
+      await dialog.getByRole('button', { name: 'Simpan Catatan', exact: true }).click()
+      await expect(dialog).toBeVisible()
+      expect(writes).toBe(index)
+      await paste('Rp 125.000,00')
+      await expect(amount).toHaveValue('125.000')
+      await expect(amount).toHaveAttribute('aria-invalid', 'false')
+      await dialog.getByRole('button', { name: 'Simpan Catatan', exact: true }).click()
+      await expect(dialog).not.toBeVisible()
+      expect(writes).toBe(index + 1)
+    }
+    const notes = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), storageKey)
+    expect(notes.map((note: { amount: number }) => note.amount)).toEqual([125000, 125000])
+    expect(notes.map((note: { type: string }) => note.type).sort()).toEqual(['expense', 'income'])
+  })
+}
+
 test('income categories, historical date and validation do not inflate today expenses', async ({ page }) => {
   await seedExpenseBudgets(page, ["food"])
   await signIn(page)
@@ -123,6 +184,48 @@ test('income categories, historical date and validation do not inflate today exp
   await expect(page.locator('.summary-card').filter({ hasText: 'Saldo Nyata' })).toContainText(/8\.550\.000/)
   await expect(page.locator('.summary-card').filter({ hasText: 'Pengeluaran Hari Ini' }).locator('.summary-card__value')).toHaveText(/Rp\s*0$/)
 })
+
+for (const viewport of [{ width: 390, height: 560 }, { width: 1440, height: 900 }]) {
+  test(`income close button dismisses empty forms and exposes draft confirmation at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await signIn(page)
+    await page.addStyleTag({ content: '#nuxt-devtools-container { display:none !important }' })
+    let writes = 0
+    page.on('request', request => { if (request.url().endsWith('/rpc/replace_finance_snapshot')) writes++ })
+    const dialog = await openNote(page)
+    const close = dialog.getByRole('button', { name: 'Tutup tambah catatan', exact: true })
+    await dialog.getByRole('radio', { name: 'Pemasukan', exact: true }).check()
+    await close.click()
+    await expect(dialog).not.toBeVisible()
+    await expect(page.getByRole('button', { name: 'Tambah Catatan', exact: true })).toBeFocused()
+    expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden')
+
+    await openNote(page)
+    await dialog.getByRole('radio', { name: 'Pemasukan', exact: true }).check()
+    await dialog.getByLabel('Nominal dalam rupiah').fill('100000')
+    await dialog.getByLabel('Keterangan').fill('Pemasukan belum disimpan')
+    await close.click()
+    const confirmation = dialog.locator('.discard-confirmation')
+    const keep = confirmation.getByRole('button', { name: 'Lanjut mengisi', exact: true })
+    const discard = confirmation.getByRole('button', { name: 'Buang isian', exact: true })
+    await expect(confirmation).toBeInViewport({ ratio: 1 })
+    await expect(keep).toBeFocused()
+    await expect(discard).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: `test-results/income-close-confirmation-${viewport.width}.png`, animations: 'disabled' })
+    await keep.click()
+    await expect(dialog.getByLabel('Nominal dalam rupiah')).toBeFocused()
+    await expect(dialog.getByLabel('Nominal dalam rupiah')).toHaveValue('100.000')
+    await expect(dialog.getByLabel('Keterangan')).toHaveValue('Pemasukan belum disimpan')
+    await expect(dialog.getByRole('radio', { name: 'Pemasukan', exact: true })).toBeChecked()
+    await close.click()
+    await keep.press('Tab')
+    await expect(discard).toBeFocused()
+    await discard.press('Enter')
+    await expect(dialog).not.toBeVisible()
+    expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden')
+    expect(writes).toBe(0)
+  })
+}
 
 test('mobile sheet follows light and dark themes, traps focus and confirms discarded drafts', async ({ page }) => {
   await seedExpenseBudgets(page, ["food"])
@@ -581,7 +684,7 @@ test('optional budgets preserve inline drafts on failure and allow cancellation 
   await page.route('**/rest/v1/rpc/replace_finance_snapshot', failSave)
   await dialog.getByRole('button', { name: 'Simpan Anggaran', exact: true }).click()
   await expect(dialog.locator('#inline-budget-error')).toBeVisible()
-  await expect(dialog.getByLabel('Batas anggaran (Rp)', { exact: true })).toHaveValue('100000')
+  await expect(dialog.getByLabel('Batas anggaran (Rp)', { exact: true })).toHaveValue('100.000')
   await expect(dialog.getByLabel('Nominal dalam rupiah')).toHaveValue('25.000')
   await page.unroute('**/rest/v1/rpc/replace_finance_snapshot', failSave)
   await dialog.getByRole('button', { name: 'Muat ulang data', exact: true }).click()
@@ -738,7 +841,7 @@ test('budgets show legacy unbudgeted spending and preserve draft after failed st
   })
   await editor.getByRole('button', { name: 'Simpan Anggaran' }).click()
   await expect(editor.getByRole('alert')).toContainText('belum tersimpan')
-  await expect(editor.getByLabel('Batas anggaran (Rp)', { exact: true })).toHaveValue('40000')
+  await expect(editor.getByLabel('Batas anggaran (Rp)', { exact: true })).toHaveValue('40.000')
 })
 test('budgets follow desktop and mobile themes without horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
@@ -933,7 +1036,7 @@ test('budget wallet balance rechecks latest notes before saving and reacts to wa
   }, storageKey)
   await save.click()
   await expect(editor.getByRole('alert')).toContainText('Data cloud berubah di perangkat lain')
-  await expect(editor.getByLabel('Batas anggaran (Rp)', { exact: true })).toHaveValue('450000')
+  await expect(editor.getByLabel('Batas anggaran (Rp)', { exact: true })).toHaveValue('450.000')
   expect(await page.evaluate(key => localStorage.getItem(key), 'dompet-santai-budgets-v1:' + userId)).toBeNull()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(save).toBeDisabled()

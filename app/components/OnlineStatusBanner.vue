@@ -1,13 +1,16 @@
 <script setup lang="ts">
+const { t } = useAppLanguage()
+
+
 const { online, error, loading, refresh } = useCloudFinance()
 </script>
 
 <template>
   <p v-if="!online" class="offline-banner" role="status">
     <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>
-    Offline · Catatan baru menunggu sinkronisasi.
+    {{ t("Offline · Catatan baru menunggu sinkronisasi.") }}
   </p>
-  <p v-else-if="error" class="offline-banner" role="alert">{{ error }} <button type="button" :disabled="loading" @click="refresh">Muat ulang data</button></p>
+  <p v-else-if="error" class="offline-banner" role="alert">{{ t(error) }} <button type="button" :disabled="loading" @click="refresh">{{ t("Muat ulang data") }}</button></p>
 </template>
 
 <style scoped>

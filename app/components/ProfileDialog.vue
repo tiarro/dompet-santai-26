@@ -1,9 +1,12 @@
 <script setup lang="ts">
+
 import BaseModal from './BaseModal.vue'
 import { clearDevicePush } from '~/utils/webPush'
 import { prepareProfilePhoto, profilePhotoAccept } from '~/utils/profilePhoto'
 import { clearOfflineFinanceOwner } from '~/utils/offlineFinanceCache'
 import ProfileAvatar from './ProfileAvatar.vue'
+const { t } = useAppLanguage()
+
 const props = defineProps<{ image: string; savePhoto: (photo: Blob) => Promise<void> }>()
 const user = useSupabaseUser()
 const session = useSupabaseSession()
@@ -27,6 +30,7 @@ const discarding = ref(false)
 const opened = ref(false)
 const confirmingLogout = ref(false)
 const logoutError = ref('')
+const logoutOnly = ref(false)
 const genders = [
   { value: '', label: 'Tidak ingin menyebutkan' },
   { value: 'female', label: 'Perempuan' },
@@ -42,7 +46,7 @@ function open() {
   draft.gender = genders.some(item => item.value === metadata?.gender) ? metadata!.gender : ''
   initial.value = JSON.stringify(draft)
   error.value = ''; notice.value = ''; discarding.value = false
-  confirmingLogout.value = false; logoutError.value = ''
+  confirmingLogout.value = false; logoutError.value = ''; logoutOnly.value = false
   pendingPhoto.value = null; photoError.value = ''; processingPhoto.value = false
   previousOverflow = document.body.style.overflow
   document.body.style.overflow = 'hidden'
@@ -57,6 +61,7 @@ function close() {
   dialog.value?.close()
   document.body.style.overflow = previousOverflow
   opened.value = false
+  confirmingLogout.value = false; logoutOnly.value = false
 }
 function requestClose() {
   if (busy.value || processingPhoto.value) return
@@ -72,6 +77,17 @@ function requestLogout() {
     content.value?.querySelector('.logout-confirmation')?.scrollIntoView({ block: 'nearest' })
     content.value?.querySelector<HTMLButtonElement>('.logout-cancel')?.focus({ preventScroll: true })
   })
+}
+function openLogout() {
+  open()
+  logoutOnly.value = true
+  confirmingLogout.value = true
+  nextTick(() => content.value?.querySelector<HTMLButtonElement>('.logout-cancel')?.focus({ preventScroll: true }))
+}
+function cancelLogout() {
+  confirmingLogout.value = false
+  logoutError.value = ''
+  if (logoutOnly.value) close()
 }
 async function logout() {
   if (busy.value || processingPhoto.value || !confirmingLogout.value) return
@@ -141,63 +157,64 @@ function beforeUnload(event: BeforeUnloadEvent) {
   if (opened.value && dirty.value) { event.preventDefault(); event.returnValue = '' }
 }
 watch(() => user.value?.sub, () => close())
-onBeforeRouteLeave(() => !opened.value || (!busy.value && (!dirty.value || window.confirm('Buang perubahan profil yang belum disimpan?'))))
+onBeforeRouteLeave(() => !opened.value || (!busy.value && (!dirty.value || window.confirm(t('Buang perubahan profil yang belum disimpan?')))))
 onMounted(() => window.addEventListener('beforeunload', beforeUnload))
 onBeforeUnmount(() => { close(); window.removeEventListener('beforeunload', beforeUnload) })
-defineExpose({ open })
+defineExpose({ open, openLogout })
 </script>
 
 <template>
-  <BaseModal ref="dialog" class="profile-dialog" aria-labelledby="profile-dialog-title">
+  <BaseModal ref="dialog" :width="logoutOnly ? 420 : 700" class="profile-dialog" :class="{ 'profile-dialog--logout-only': logoutOnly }" aria-labelledby="profile-dialog-title">
     <header class="profile-header">
-      <h2 id="profile-dialog-title">Edit profil</h2>
-      <button type="button" class="close-button" aria-label="Tutup edit profil" :disabled="busy || processingPhoto" @click="requestClose"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+      <h2 id="profile-dialog-title">{{ logoutOnly ? t('Keluar akun') : t('Edit profil') }}</h2>
+      <button type="button" class="close-button" :aria-label="logoutOnly ? t('Tutup konfirmasi keluar') : t('Tutup edit profil')" :disabled="busy || processingPhoto" @click="requestClose"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
     </header>
     <div ref="content" class="profile-content">
+      <template v-if="!logoutOnly">
       <div class="profile-photo">
-        <ProfileAvatar :src="pendingPhoto?.preview || image" :alt="pendingPhoto ? 'Pratinjau foto profil' : 'Foto profil'" width="80" height="80" />
-        <input ref="photoInput" class="photo-input" type="file" :accept="profilePhotoAccept" aria-label="Pilih foto profil" :disabled="busy || processingPhoto || discarding || confirmingLogout" @change="choosePhoto">
-        <div class="photo-actions"><button type="button" class="photo-button" :disabled="busy || processingPhoto || discarding || confirmingLogout" @click="photoInput?.click()">{{ processingPhoto ? 'Memproses foto...' : 'Ubah foto' }}</button><button v-if="pendingPhoto" type="button" class="photo-button" :disabled="busy || processingPhoto || discarding || confirmingLogout" @click="pendingPhoto = null; photoError = ''">Batalkan foto</button></div>
-        <small>JPG, PNG, atau WebP, maksimal 10 MB.<br>Foto dipotong persegi otomatis.</small>
-        <p v-if="photoError" class="message error" role="alert">{{ photoError }}</p>
+        <ProfileAvatar :src="pendingPhoto?.preview || image" :alt="pendingPhoto ? t('Pratinjau foto profil') : t('Foto profil')" width="80" height="80" />
+        <input ref="photoInput" class="photo-input" type="file" :accept="profilePhotoAccept" :aria-label="t('Pilih foto profil')" :disabled="busy || processingPhoto || discarding || confirmingLogout" @change="choosePhoto">
+        <div class="photo-actions"><button type="button" class="photo-button" :disabled="busy || processingPhoto || discarding || confirmingLogout" @click="photoInput?.click()">{{ processingPhoto ? t('Memproses foto...') : t('Ubah foto') }}</button><button v-if="pendingPhoto" type="button" class="photo-button" :disabled="busy || processingPhoto || discarding || confirmingLogout" @click="pendingPhoto = null; photoError = ''">{{ t("Batalkan foto") }}</button></div>
+        <small>{{ t("JPG, PNG, atau WebP, maksimal 10 MB.") }}<br>{{ t("Foto dipotong persegi otomatis.") }}</small>
+        <p v-if="photoError" class="message error" role="alert">{{ t(photoError) }}</p>
         <div v-if="profile?.email" class="profile-email">
           <span class="material-symbols-outlined profile-email__icon" aria-hidden="true">mail</span>
-          <div><span class="profile-email__label">Email akun</span><p class="profile-email__value">{{ profile.email }}</p></div>
+          <div><span class="profile-email__label">{{ t("Email akun") }}</span><p class="profile-email__value">{{ profile.email }}</p></div>
         </div>
       </div>
       <form @submit.prevent="save">
         <fieldset :disabled="busy || processingPhoto || discarding || confirmingLogout">
-          <label for="profile-name">Nama</label>
-          <input id="profile-name" v-model="draft.name" type="text" autocomplete="nickname" maxlength="40" placeholder="Nama panggilanmu">
-          <div class="label-row"><label for="profile-bio">Bio</label><span id="profile-bio-count">{{ draft.bio.length }}/150</span></div>
-          <textarea id="profile-bio" v-model="draft.bio" maxlength="150" rows="3" placeholder="Ceritakan sedikit tentang dirimu" aria-describedby="profile-bio-count"></textarea>
-          <label for="profile-gender">Gender</label>
-          <select id="profile-gender" v-model="draft.gender"><option v-for="gender in genders" :key="gender.value" :value="gender.value">{{ gender.label }}</option></select>
-          <p class="hint">Bio dan gender boleh dikosongkan.</p>
-          <p v-if="error" class="message error" role="alert">{{ error }}</p>
-          <p v-if="notice" class="message success" role="status">{{ notice }}</p>
-          <button class="save-button" type="submit" :disabled="busy || processingPhoto || !dirty">{{ busy ? 'Menyimpan...' : 'Simpan Profil' }}</button>
+          <label for="profile-name">{{ t("Nama") }}</label>
+          <input id="profile-name" v-model="draft.name" type="text" autocomplete="nickname" maxlength="40" :placeholder="t('Nama panggilanmu')">
+          <div class="label-row"><label for="profile-bio">{{ t("Bio") }}</label><span id="profile-bio-count">{{ draft.bio.length }}/150</span></div>
+          <textarea id="profile-bio" v-model="draft.bio" maxlength="150" rows="3" :placeholder="t('Ceritakan sedikit tentang dirimu')" aria-describedby="profile-bio-count"></textarea>
+          <label for="profile-gender">{{ t("Gender") }}</label>
+          <select id="profile-gender" v-model="draft.gender"><option v-for="gender in genders" :key="gender.value" :value="gender.value">{{ t(gender.label) }}</option></select>
+          <p class="hint">{{ t("Bio dan gender boleh dikosongkan.") }}</p>
+          <p v-if="error" class="message error" role="alert">{{ t(error) }}</p>
+          <p v-if="notice" class="message success" role="status">{{ t(notice) }}</p>
+          <button class="save-button" type="submit" :disabled="busy || processingPhoto || !dirty">{{ busy ? t('Menyimpan...') : t('Simpan Profil') }}</button>
         </fieldset>
       </form>
       <div v-if="discarding" class="discard-prompt" role="alert">
-        <p>Buang perubahan profil yang belum disimpan?</p>
-        <div><button type="button" class="keep-button" @click="discarding = false">Lanjut edit</button><button type="button" class="discard-button" @click="close">Buang perubahan</button></div>
+        <p>{{ t("Buang perubahan profil yang belum disimpan?") }}</p>
+        <div><button type="button" class="keep-button" @click="discarding = false">{{ t("Lanjut edit") }}</button><button type="button" class="discard-button" @click="close">{{ t("Buang perubahan") }}</button></div>
       </div>
-      <section class="profile-logout" aria-label="Keluar akun">
+      </template>
+      <section class="profile-logout" :class="{ 'profile-logout--confirmation': logoutOnly }" :aria-label="t('Keluar akun')">
         <div v-if="confirmingLogout" class="logout-confirmation">
-          <p>Keluar dari akun? Data keuangan tetap tersimpan untuk akunmu.</p>
-          <p v-if="dirty">Perubahan profil yang belum disimpan akan dibuang jika Anda keluar.</p>
-          <p v-if="logoutError" class="message error" role="alert">{{ logoutError }}</p>
-          <div class="logout-actions"><button type="button" class="logout-cancel" :disabled="busy" @click="confirmingLogout = false; logoutError = ''">Batal</button><button type="button" class="logout-button" :disabled="busy" @click="logout">{{ busy ? 'Keluar...' : 'Ya, Keluar Akun' }}</button></div>
+          <p class="logout-confirmation__message">{{ t("Keluar dari akun? Data keuangan tetap tersimpan untuk akunmu.") }}</p>
+          <p v-if="logoutError" class="message error" role="alert">{{ t(logoutError) }}</p>
+          <div class="logout-actions"><button type="button" class="logout-cancel" :disabled="busy" @click="cancelLogout">{{ t("Batal") }}</button><button type="button" class="logout-button" :disabled="busy" @click="logout">{{ busy ? t('Keluar...') : t('Ya, Keluar Akun') }}</button></div>
         </div>
-        <button v-else type="button" class="logout-button" :disabled="busy || processingPhoto || discarding" @click="requestLogout"><span class="material-symbols-outlined" aria-hidden="true">logout</span>Keluar Akun</button>
+        <button v-else type="button" class="logout-button" :disabled="busy || processingPhoto || discarding" @click="requestLogout"><span class="material-symbols-outlined" aria-hidden="true">logout</span>{{ t("Keluar Akun") }}</button>
       </section>
     </div>
   </BaseModal>
 </template>
 
 <style scoped>
-.profile-dialog { --profile-input-font-size: max(1rem, 16px); padding: 0; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--surface); color: var(--ink); box-shadow: 0 24px 80px rgb(0 0 0 / 20%); overflow: hidden; }
+.profile-dialog { --profile-input-font-size: .875rem; padding: 0; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--surface); color: var(--ink); box-shadow: 0 24px 80px rgb(0 0 0 / 20%); overflow: hidden; }
 .profile-dialog[open] { display: flex; flex-direction: column; animation: profile-enter .2s ease-out; }
 .profile-dialog::backdrop { background: rgb(0 0 0 / 45%); backdrop-filter: blur(4px); }
 .profile-header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: .85rem 1.5rem; border-bottom: 1px solid color-mix(in srgb, var(--ink) 18%, var(--surface)); background: var(--surface); }
@@ -236,14 +253,20 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .discard-prompt button { flex: 1; min-height: 44px; padding: .5rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--surface); font-weight: 700; }
 .keep-button { color: var(--ink); }.discard-button { color: var(--danger); }
 .profile-logout { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1.25rem; }
+.profile-dialog.profile-dialog--logout-only { height: 18rem; min-height: 18rem; max-height: 18rem; overflow-y: auto; }
+.profile-dialog--logout-only .profile-content { flex: 0 0 auto; }
+.profile-dialog--logout-only .profile-logout--confirmation { margin: 0; padding: 0; border: 0; }
 .logout-button,.logout-cancel { display: inline-flex; justify-content: center; align-items: center; gap: .5rem; width: 100%; min-height: 48px; padding: .65rem 1rem; border: 1px solid var(--line); border-radius: .8rem; background: var(--surface); font-weight: 700; }
 .logout-button { color: var(--danger); }.logout-cancel { color: var(--ink); }
-.logout-confirmation { font-size: .85rem; line-height: 1.6; }.logout-actions { display: flex; gap: .5rem; }
+.logout-confirmation { font-size: .85rem; line-height: 1.6; }.logout-confirmation__message { margin-bottom: 1.5rem; text-align: center; font-size: 15px; }.logout-actions { display: flex; gap: .5rem; }
+.logout-actions > .logout-cancel:is(:hover, :focus-visible):not(:disabled) { color: var(--teal); background: color-mix(in srgb, var(--teal) 12%, var(--surface)); border-color: var(--teal); box-shadow: 0 2px 8px color-mix(in srgb, var(--teal) 14%, transparent); }
+.logout-actions > .logout-button:is(:hover, :focus-visible):not(:disabled) { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--surface)); border-color: var(--danger); box-shadow: 0 2px 8px color-mix(in srgb, var(--danger) 14%, transparent); }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
 @keyframes profile-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 640px) { .profile-dialog { --modal-gutter: 0px; margin: auto 0 0; border-radius: 1.5rem 1.5rem 0 0; border-bottom: 0; }.profile-content { padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); } }
 @media (min-width: 48rem) { .profile-dialog { --profile-input-font-size: .9375rem; } }
 @media (min-width: 64rem) { .profile-dialog { --profile-input-font-size: .875rem; } }
+@media (min-width: 64rem) { .profile-logout:not(.profile-logout--confirmation) { display: none; } }
 @media (prefers-reduced-motion: reduce) { .profile-dialog[open] { display: flex; flex-direction: column; animation: none; } }
 </style>
 

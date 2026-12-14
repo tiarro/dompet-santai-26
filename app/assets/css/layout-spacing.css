@@ -17,8 +17,6 @@ html .dashboard-page :is(.settings-heading, .savings-heading, .budget-overview >
 }
 html .dashboard-page :is(.settings-heading, .savings-heading, .budget-overview > .page-heading, .history-page > .history-heading) p { margin: 0; }
 html .dashboard-page :is(.settings-heading, .savings-heading, .budget-overview > .page-heading, .history-page > .history-heading) h2 { margin: var(--space-small) 0; }
-html .dashboard-page .intro { padding: 0; margin-bottom: var(--space-section); }
-html .dashboard-page .intro p { margin-top: var(--space-small); }
 html .dashboard-page :is(.summary-grid, .content-grid, .side-widgets, .metrics, .category-cards, .history-summary, .savings-summary, .target-grid, .wallet-grid, .preferences-grid, .history-toolbar, .history-filters, .date-range) { gap: var(--space-content); }
 html .dashboard-page :is(.summary-card, .budget-card, .widget-card, .summary-metrics > div, .category-card, .history-summary article, .savings-summary article, .target-card, .goal-detail, .savings-history, .settings-card, .detail-card, .unbudgeted, .transactions) { padding: var(--card-padding); }
 html .dashboard-page :is(.summary-grid, .content-grid, .recent-notes, .history-summary, .savings-history, .unbudgeted, .transactions, .detail-metrics) { margin-top: var(--space-section); }
@@ -55,21 +53,65 @@ html .dashboard-page .desktop-sidebar__item { padding-block: var(--space-content
   html .dashboard-page .desktop-sidebar__item--active { padding-left: calc(var(--page-gutter) - .25rem); }
 }
 
-/* Home uses one spacing scale for section gaps, column gaps and card padding. */
+/* Home shares outer page padding; card padding and all grid gaps use the same responsive token. */
 html .dashboard-page .home-content {
-  --home-space: 1rem;
+  --home-space: var(--card-padding);
   display: grid;
   gap: var(--home-space);
-  padding: var(--home-space) var(--page-gutter);
 }
+html .dashboard-page .home-content .note-reminder-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .75rem;
+}
+html .dashboard-page .note-reminder-notice__main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+html .dashboard-page .note-reminder-notice__message { flex: 1 1 auto; min-width: 0; font-size: 14px; }
+html .dashboard-page .note-reminder-notice__action { flex: 0 0 auto; margin: 0; white-space: nowrap; }
+html .dashboard-page .note-reminder-notice__balance {
+  display: flex;
+  align-items: flex-start;
+  gap: .4rem;
+  margin: 0;
+  color: var(--reminder-info-ink, var(--muted));
+  font-size: 12px;
+  line-height: 1.6;
+}
+html .dashboard-page .note-reminder-notice__main + .note-reminder-notice__balance {
+  padding-top: .75rem;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+html .dashboard-page .home-content .dashboard-view-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: 0;
+  border: 0;
+  color: var(--teal);
+  background: transparent;
+  font-family: inherit;
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+}
+html .dashboard-page .home-content .dashboard-view-link .material-symbols-outlined { font-size: 1rem; }
 html .dashboard-page .home-content > * { min-width: 0; margin-block: 0; }
-html .dashboard-page .home-content :is(.summary-grid, .content-grid, .side-widgets, .budget-list) {
+html .dashboard-page .home-content :is(.summary-grid, .content-grid, .home-overview-row, .side-widgets, .budget-list) {
   gap: var(--home-space);
 }
 html .dashboard-page .home-content :is(.summary-card, .widget-card, .budget-card, .preview-notice) {
-  padding: var(--home-space);
+  padding: var(--card-padding);
 }
-html .dashboard-page .home-content :is(.budget-list, .note-list) { margin-top: var(--home-space); }
+html .dashboard-page .home-content :is(.summary-grid, .home-overview-row, .home-side-widgets) > :is(.summary-card, .widget-card) { margin-block: 0; }
+html .dashboard-page .home-content .budget-list { margin-top: var(--home-space); }
+html .dashboard-page .home-content .note-list { margin-top: 0; }
 html .dashboard-page .home-content :is(.section-heading, .savings-card__heading) {
   gap: var(--space-small);
   flex-wrap: wrap;
@@ -78,6 +120,75 @@ html .dashboard-page .home-content .widget-card > p { margin: var(--home-space) 
 html .dashboard-page .home-content .notes-empty { padding: var(--home-space) 0; }
 html .dashboard-page .home-content .saved-note { padding-block: var(--home-space); gap: var(--space-content); }
 html .dashboard-page .home-content .side-widgets { position: static; }
-@media (min-width: 48rem) {
-  html .dashboard-page .home-content { --home-space: 1.5rem; }
+html .dashboard-page .home-content .home-overview-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+}
+html .dashboard-page .home-content .home-overview-row > * { min-width: 0; }
+html .dashboard-page .home-content .home-overview-row .monthly-chart { height: 100%; }
+html .dashboard-page .home-content .budget-section {
+  display: flex;
+  flex-direction: column;
+}
+html .dashboard-page .home-content .budget-section > .paginated-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+html .dashboard-page .home-content .budget-section .card-pagination { margin-top: auto; }
+@media (min-width: 64rem) {
+  html .dashboard-page .home-content {
+    max-width: 92rem;
+    margin-right: auto;
+  }
+  html .dashboard-page .home-content :is(.home-overview-row, .home-side-widgets) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html .dashboard-page .home-content .home-overview-row > :is(.monthly-chart, .budget-section) {
+    min-height: 26rem;
+  }
+  html .dashboard-page .home-content .home-overview-row .monthly-chart {
+    display: flex;
+    flex-direction: column;
+  }
+  html .dashboard-page .home-content .home-overview-row .pie-chart-layout {
+    flex: 1;
+    align-content: center;
+  }
+  html .dashboard-page .home-content .budget-section .budget-list {
+    margin-block: auto;
+  }
+  html .dashboard-page .home-content .bills-card { min-height: 48rem; }
+  html .dashboard-page .home-content .savings-card { min-height: 48rem; }
+  html .dashboard-page .home-content .recent-notes {
+    display: flex;
+    flex-direction: column;
+    max-height: 36rem;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+  html .dashboard-page .home-content .recent-notes > .paginated-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  html .dashboard-page .home-content .recent-notes .note-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: 0;
+    overflow-y: auto;
+  }
+  html .dashboard-page .home-content .recent-notes .notes-empty { margin-block: auto; }
+  html .dashboard-page .home-content .recent-notes .card-pagination {
+    margin-top: auto;
+  }
+}
+@media (max-width: 47.99rem) {
+  html .dashboard-page .note-reminder-notice__main {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: .75rem;
+  }
 }

@@ -2,7 +2,7 @@
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()))
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()))
 const pushOwnerDatabase = 'dompet-santai-push-owner-v1'
-function pushOwner(change) {
+function pushOwner(change, key = 'owner') {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(pushOwnerDatabase, 1)
     let failed = false
@@ -17,7 +17,7 @@ function pushOwner(change) {
       try {
         const transaction = db.transaction('settings', change === undefined ? 'readonly' : 'readwrite')
         const store = transaction.objectStore('settings')
-        const result = change === undefined ? store.get('owner') : store.put(change, 'owner')
+        const result = change === undefined ? store.get(key) : store.put(change, key)
         transaction.oncomplete = () => { db.close(); resolve(result.result) }
         transaction.onabort = () => { db.close(); fail(transaction.error) }
       } catch (error) { db.close(); fail(error) }
@@ -25,6 +25,11 @@ function pushOwner(change) {
   })
 }
 self.addEventListener('message', event => {
+  if (event.data?.type === 'APP_LANGUAGE') {
+    event.waitUntil(pushOwner(event.data.language === 'en' ? 'en' : 'id', 'language')
+      .then(() => event.ports[0]?.postMessage({ saved: true }), () => event.ports[0]?.postMessage({ saved: false })))
+    return
+  }
   if (event.data?.type !== 'PUSH_OWNER') return
   event.waitUntil(pushOwner(typeof event.data.owner === 'string' ? event.data.owner : '')
     .then(() => event.ports[0]?.postMessage({ saved: true }), () => event.ports[0]?.postMessage({ saved: false })))
@@ -35,8 +40,10 @@ self.addEventListener('push', event => {
     try { data = event.data?.json() } catch { return }
     if (!data || data.kind !== 'notes' || data.owner !== await pushOwner()) return
     if (typeof data.expiresAt !== 'number' || data.expiresAt <= Date.now()) return
-    await self.registration.showNotification('Sudah mencatat hari ini?', {
-      body: 'Luangkan sebentar untuk mencatat pemasukan atau pengeluaranmu di Dompet Santai.',
+    const english = await pushOwner(undefined, 'language') === 'en'
+    await self.registration.showNotification(english ? 'Have you added an entry today?' : 'Sudah mencatat hari ini?', {
+      body: english ? 'Take a moment to record your income or expenses in Dompet Santai.' : 'Luangkan sebentar untuk mencatat pemasukan atau pengeluaranmu di Dompet Santai.',
+      lang: english ? 'en' : 'id',
       icon: '/pwa.svg', badge: '/pwa.svg', tag: 'dompet-santai-notes-' + data.date,
       data: { url: '/?pengingat=catatan' },
     })

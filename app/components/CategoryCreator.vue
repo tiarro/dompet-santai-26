@@ -1,5 +1,8 @@
 <script setup lang="ts">
+
 import { categoryIcons, type CategoryType, type CustomCategory, type SaveCategory } from '~/utils/categories'
+const { t } = useAppLanguage()
+
 const props = defineProps<{ type: CategoryType; save: SaveCategory; ready: boolean; tile?: boolean }>()
 const emit = defineEmits<{ created: [category: CustomCategory]; dirty: [dirty: boolean]; editing: [editing: boolean] }>()
 const expanded = ref(false)
@@ -38,13 +41,13 @@ defineExpose({ reset })
 
 <template>
   <section class="category-creator" :class="{ 'category-creator--tile': tile }">
-    <button v-if="!expanded" ref="trigger" type="button" class="category-add" :disabled="!ready || saving" @click="open"><span class="material-symbols-outlined" aria-hidden="true">add_circle</span>Tambah Kategori</button>
+    <button v-if="!expanded" ref="trigger" type="button" class="category-add" :disabled="!ready || saving" @click="open"><span class="material-symbols-outlined" aria-hidden="true">add_circle</span>{{ t("Tambah Kategori") }}</button>
     <div v-else class="category-fields">
-      <h3>Kategori {{ type === 'expense' ? 'pengeluaran' : 'pemasukan' }} baru</h3>
-      <div class="category-field"><label :for="nameId">Nama kategori</label><input :id="nameId" ref="nameInput" v-model="label" type="text" maxlength="32" autocomplete="off" placeholder="Contoh: Pendidikan" :aria-invalid="!!error" :aria-describedby="error ? nameId + '-error' : undefined" @keydown.enter.prevent.stop="submit"></div>
-      <div class="category-field"><label :for="iconId">Ikon kategori</label><div class="icon-select"><span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span><select :id="iconId" v-model="icon"><option v-for="item in categoryIcons" :key="item.id" :value="item.id">{{ item.label }}</option></select></div></div>
-      <p v-if="error" :id="nameId + '-error'" class="category-error" role="alert">{{ error }}</p>
-      <div class="category-actions"><button type="button" class="category-cancel" @click="cancel">Batal kategori</button><button type="button" class="category-save" :disabled="!ready || saving" @click="submit">Simpan Kategori</button></div>
+      <h3>{{ t("Kategori") }} {{ type === 'expense' ? t('pengeluaran') : t('pemasukan') }} {{ t("baru") }}</h3>
+      <div class="category-field"><label :for="nameId">{{ t("Nama kategori") }}</label><input :id="nameId" ref="nameInput" v-model="label" type="text" maxlength="32" autocomplete="off" :placeholder="t('Contoh: Pendidikan')" :aria-invalid="!!error" :aria-describedby="error ? nameId + '-error' : undefined" @keydown.enter.prevent.stop="submit"></div>
+      <div class="category-field"><label :for="iconId">{{ t("Ikon kategori") }}</label><div class="icon-select"><span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span><select :id="iconId" v-model="icon"><option v-for="item in categoryIcons" :key="item.id" :value="item.id">{{ t(item.label) }}</option></select></div></div>
+      <p v-if="error" :id="nameId + '-error'" class="category-error" role="alert">{{ t(error) }}</p>
+      <div class="category-actions"><button type="button" class="category-cancel" @click="cancel">{{ t("Batal kategori") }}</button><button type="button" class="category-save" :disabled="!ready || saving" @click="submit">{{ t("Simpan Kategori") }}</button></div>
     </div>
   </section>
 </template>
@@ -74,6 +77,7 @@ input, select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 2
 .category-save { background: #006a61; color: white; border: 1px solid #006a61; }
 .category-cancel { color: var(--ink); background: var(--surface); border: 1px solid var(--line); }
 .category-error { margin: .8rem 0 0; color: var(--danger); line-height: 1.5; }
-html.theme-dark .category-add, html.theme-dark .icon-select > span { color: #74d9cb; }
+html.theme-dark .category-add, html.theme-dark .icon-select > span { color: var(--teal); }
+html.theme-dark .category-save { border-color: var(--teal); }
 html.theme-dark select { color-scheme: dark; }
 </style>
