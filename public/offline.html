@@ -21,22 +21,32 @@
   </style>
 </head>
 <body><main>
-  <h1>Dompet Santai sedang offline</h1>
-  <p>Ini salinan baca-saja dari data terakhir yang pernah dimuat di perangkat ini. Halaman ini tidak menyimpan perubahan atau transaksi.</p>
+  <h1 id="offline-heading">Dompet Santai sedang offline</h1>
+  <p id="offline-intro">Ini salinan baca-saja dari data terakhir yang pernah dimuat di perangkat ini. Halaman ini tidak menyimpan perubahan atau transaksi.</p>
   <section class="card" aria-labelledby="cache-heading">
     <h2 id="cache-heading">Data tersimpan</h2>
     <p id="cache-status" class="muted" role="status">Memeriksa salinan lokal…</p>
     <ul id="recent-notes"></ul>
   </section>
-  <p class="muted">Salinan dapat tertinggal dari data terbaru dan dapat hilang jika penyimpanan browser dibersihkan. Hubungkan internet untuk menyegarkan data.</p>
+  <p id="offline-hint" class="muted">Salinan dapat tertinggal dari data terbaru dan dapat hilang jika penyimpanan browser dibersihkan. Hubungkan internet untuk menyegarkan data.</p>
 </main>
 <script>
 (() => {
+  const english = document.cookie.split(';').some(value => value.trim() === 'dompet-santai-language=en')
+  const t = (indonesian, translated) => english ? translated : indonesian
+  document.documentElement.lang = english ? 'en' : 'id'
+  if (english) {
+    document.querySelector('#offline-heading').textContent = 'Dompet Santai is offline'
+    document.querySelector('#offline-intro').textContent = 'This is a read-only copy of the latest data loaded on this device. This page does not save changes or transactions.'
+    document.querySelector('#cache-heading').textContent = 'Saved data'
+    document.querySelector('#cache-status').textContent = 'Checking local copy…'
+    document.querySelector('#offline-hint').textContent = 'This copy may be outdated and can be lost if browser storage is cleared. Connect to the internet to refresh your data.'
+  }
   const status = document.querySelector('#cache-status')
   const list = document.querySelector('#recent-notes')
   const ownerKey = 'dompet-santai-offline-owner'
   const format = amount => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount)
-  const showError = () => { status.textContent = 'Belum ada salinan data di perangkat ini. Buka aplikasi saat online dan masuk untuk menyimpannya.' }
+  const showError = () => { status.textContent = t('Belum ada salinan data di perangkat ini. Buka aplikasi saat online dan masuk untuk menyimpannya.', 'No saved data on this device yet. Open the app online and sign in to save a copy.') }
   window.addEventListener('storage', event => {
     if (event.key === ownerKey || event.key === null) { list.replaceChildren(); showError() }
   })
@@ -60,12 +70,12 @@
         const snapshot = request.result
         if (!snapshot || snapshot.owner !== owner || !snapshot.data || localStorage.getItem(ownerKey) !== owner) { showError(); return }
         const saved = new Date(snapshot.savedAt)
-        status.textContent = 'Terakhir diperbarui ' + (Number.isNaN(saved.getTime()) ? 'pada waktu yang tidak diketahui' : saved.toLocaleString('id-ID')) + '. Data ini hanya dapat dibaca.'
+        status.textContent = t('Terakhir diperbarui ', 'Last updated ') + (Number.isNaN(saved.getTime()) ? t('pada waktu yang tidak diketahui', 'at an unknown time') : saved.toLocaleString(english ? 'en-GB' : 'id-ID')) + t('. Data ini hanya dapat dibaca.', '. This data is read-only.')
         const notes = Array.isArray(snapshot.data.notes) ? [...snapshot.data.notes] : []
         notes.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)))
         if (!notes.length) {
           const item = document.createElement('li')
-          item.textContent = 'Belum ada catatan keuangan di salinan ini.'
+          item.textContent = t('Belum ada catatan keuangan di salinan ini.', 'No financial entries in this copy yet.')
           list.append(item)
           return
         }
@@ -74,7 +84,7 @@
           const title = document.createElement('strong')
           const amount = document.createElement('span')
           const date = document.createElement('span')
-          title.textContent = note.description || (note.type === 'income' ? 'Pemasukan' : 'Pengeluaran')
+          title.textContent = note.description || (note.type === 'income' ? t('Pemasukan', 'Income') : t('Pengeluaran', 'Expenses'))
           amount.className = 'amount'
           amount.textContent = (note.type === 'income' ? '+ ' : '− ') + format(Number(note.amount) || 0)
           date.className = 'muted'

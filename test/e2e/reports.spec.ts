@@ -49,12 +49,15 @@ test('CSV exports only the matching period, query, type, account, and category w
   expect(writes).toBe(0)
 })
 
-test('CSV includes every filtered transaction beyond the first displayed page', async ({ page }) => {
+test('all-date CSV is named explicitly and includes transactions outside the rendered list', async ({ page }) => {
   const notes = Array.from({ length: 60 }, (_, index) => ({ ...base, id: 'row-' + index, amount: 1000, description: 'Baris ekspor ' + (index + 1) }))
   await seed(page, notes); await signInFinance(page)
   await page.getByRole('button', { name: 'Riwayat', exact: true }).click()
-  await expect(page.locator('.history-row')).toHaveCount(50)
-  const { csv } = await download(page)
+  await page.getByLabel('Periode riwayat').selectOption('all')
+  await expect(page.getByRole('navigation', { name: 'Halaman transaksi' }).getByRole('status')).toHaveText('1–20 dari 60 transaksi')
+  expect(await page.locator('.history-row').count()).toBeLessThan(25)
+  const { name, csv } = await download(page)
+  expect(name).toBe('laporan-transaksi-semua-tanggal.csv')
   expect(csv.split('\r\n')).toHaveLength(61)
   expect(csv).toContain('Baris ekspor 60')
 })

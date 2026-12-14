@@ -1,7 +1,9 @@
 <script setup lang="ts">
+const { t, locale, categoryLabel } = useAppLanguage()
+
 import type { Database } from '#shared/types/database'
 
-useHead({ title: 'Masuk dengan Google - Dompet Santai' })
+useHead(() => ({ title: t('Masuk dengan Google - Dompet Santai') }))
 const supabase = useSupabaseClient<Database>()
 const user = useSupabaseUser()
 const session = useSupabaseSession()
@@ -64,13 +66,13 @@ onMounted(completeSignIn)
 
 <template>
   <main class="auth-callback" :aria-busy="processing">
-    <h1>Masuk dengan Google</h1>
+    <h1>{{ t("Masuk dengan Google") }}</h1>
     <template v-if="errorMessage">
-      <p role="alert">{{ errorMessage }}</p>
-      <button type="button" :disabled="processing" @click="completeSignIn">Coba lagi</button>
-      <NuxtLink to="/login">Kembali ke halaman masuk</NuxtLink>
+      <p role="alert">{{ t(errorMessage) }}</p>
+      <button type="button" :disabled="processing" @click="completeSignIn">{{ t("Coba lagi") }}</button>
+      <NuxtLink to="/login">{{ t("Kembali ke halaman masuk") }}</NuxtLink>
     </template>
-    <p v-else role="status">Menyiapkan akun Anda…</p>
+    <p v-else role="status">{{ t("Menyiapkan akun Anda…") }}</p>
   </main>
 </template>
 

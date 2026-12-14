@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import '~/assets/css/light-theme.css'
 import '~/assets/css/layout-spacing.css'
+import '~/assets/css/gradient-theme.css'
 const { theme } = useTheme()
-useHead(() => ({ htmlAttrs: { class: theme.value === 'dark' ? 'theme-dark' : '', style: `color-scheme: ${theme.value}` } }))
+const { language } = useAppLanguage()
+useHead(() => ({ htmlAttrs: { lang: language.value, class: theme.value === 'dark' ? 'theme-dark' : '', style: `color-scheme: ${theme.value}` } }))
 </script>
 
 <template>

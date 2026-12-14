@@ -1,5 +1,6 @@
 <script setup lang="ts">
-useHead({ title: 'Daftar - Dompet Santai' })
+const { t } = useAppLanguage()
+useHead(() => ({ title: t('Daftar - Dompet Santai') }))
 </script>
 
 <template>

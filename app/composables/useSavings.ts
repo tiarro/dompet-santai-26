@@ -4,6 +4,8 @@ import { getSpendableBalances } from '~/utils/notes'
 import { localDate } from '~/utils/notes'
 import { useCloudFinance } from './useCloudFinance'
 
+type TransferDraft = Pick<SavingsMovement, 'direction' | 'amount' | 'account' | 'description'>
+
 export function useSavings(getCategories: () => CategoryCatalog = () => defaultCategories) {
   const cloud = useCloudFinance()
   const data = computed(() => cloud.data.value.savings)
@@ -23,12 +25,28 @@ export function useSavings(getCategories: () => CategoryCatalog = () => defaultC
     return next.goals.find(goal => goal.id === (original?.id ?? next.goals.at(-1)?.id))!
   }
 
-  async function transfer(goal: SavingsGoal, draft: Pick<SavingsMovement, 'direction' | 'amount' | 'account' | 'description'>) {
+  async function saveTransfers(transfers: { goal: SavingsGoal; draft: TransferDraft }[]) {
     if (!ready.value) throw new Error(error.value || 'Silakan masuk kembali.')
-    const settings = cloud.data.value.settings
-    if (!settings.activeAccounts.includes(draft.account)) throw new Error('Dompet sudah dinonaktifkan. Pilih dompet aktif.')
-    const next = moveSavings(data.value, cloud.data.value.notes, goal, draft, undefined, localDate(), settings.openingBalances)
-    await cloud.save({ ...cloud.data.value, savings: next })
+    if (!transfers.length) return
+    const current = cloud.data.value
+    const { settings } = current
+    const today = localDate()
+    let next = current.savings
+    for (const { goal, draft } of transfers) {
+      if (!settings.activeAccounts.includes(draft.account)) throw new Error('Dompet sudah dinonaktifkan. Pilih dompet aktif.')
+      next = moveSavings(next, current.notes, goal, draft, undefined, today, settings.openingBalances)
+    }
+    await cloud.save({ ...current, savings: next })
+  }
+
+  function transfer(goal: SavingsGoal, draft: TransferDraft) {
+    return saveTransfers([{ goal, draft }])
+  }
+
+  function depositForGoals(deposits: { goal: SavingsGoal; amount: number }[], account: string) {
+    return saveTransfers(deposits.map(({ goal, amount }) => ({
+      goal, draft: { direction: 'deposit', amount, account, description: '' },
+    })))
   }
 
   async function status(goal: SavingsGoal, action: 'archive' | 'restore' | 'delete') {
@@ -37,6 +55,6 @@ export function useSavings(getCategories: () => CategoryCatalog = () => defaultC
     await cloud.save({ ...cloud.data.value, savings: next })
   }
 
-  return { data, ready, error, balances, save, transfer, status }
+  return { data, ready, error, balances, save, transfer, depositForGoals, status }
 }
 

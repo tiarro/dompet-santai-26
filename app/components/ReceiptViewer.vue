@@ -1,6 +1,9 @@
 <script setup lang="ts">
+
 import BaseModal from './BaseModal.vue'
 import type { ReceiptAttachment } from '~/utils/receipts'
+const { t } = useAppLanguage()
+
 
 const dialog = ref<InstanceType<typeof BaseModal> | null>(null)
 const receipt = ref<ReceiptAttachment>()
@@ -44,21 +47,21 @@ defineExpose({ open, close })
 </script>
 
 <template>
-  <BaseModal ref="dialog" class="receipt-viewer" aria-label="Foto struk" @keydown="trapFocus">
+  <BaseModal ref="dialog" class="receipt-viewer" :aria-label="t('Foto struk')" @keydown="trapFocus">
     <template v-if="receipt">
       <header>
-        <div><h2>Foto struk</h2><p>{{ receipt.name }}</p></div>
-        <button type="button" aria-label="Tutup foto struk" autofocus @click="close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+        <div><h2>{{ t("Foto struk") }}</h2><p>{{ receipt.name }}</p></div>
+        <button type="button" :aria-label="t('Tutup foto struk')" autofocus @click="close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
       </header>
-      <div class="receipt-image-area" :class="{ zoomed }" tabindex="0" role="region" aria-label="Gambar struk, dapat digulir">
-        <p v-if="!receipt.dataUrl">Foto belum bisa dimuat. Metadata struk tetap tersimpan. Muat ulang saat koneksi tersedia.</p>
-        <img v-else :src="receipt.dataUrl" alt="Foto struk tersimpan">
+      <div class="receipt-image-area" :class="{ zoomed }" tabindex="0" role="region" :aria-label="t('Gambar struk, dapat digulir')">
+        <p v-if="!receipt.dataUrl">{{ t("Foto belum bisa dimuat. Metadata struk tetap tersimpan. Muat ulang saat koneksi tersedia.") }}</p>
+        <img v-else :src="receipt.dataUrl" :alt="t('Foto struk tersimpan')">
       </div>
       <footer>
-        <span>Geser untuk melihat seluruh struk.</span>
+        <span>{{ t("Geser untuk melihat seluruh struk.") }}</span>
         <button type="button" :aria-pressed="zoomed" @click="zoomed = !zoomed">
           <span class="material-symbols-outlined" aria-hidden="true">{{ zoomed ? 'zoom_out' : 'zoom_in' }}</span>
-          {{ zoomed ? 'Sesuaikan layar' : 'Perbesar' }}
+          {{ zoomed ? t('Sesuaikan layar') : t('Perbesar') }}
         </button>
       </footer>
     </template>

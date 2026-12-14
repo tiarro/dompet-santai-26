@@ -2,6 +2,35 @@ import { expect, test } from '@playwright/test'
 
 // These tests use a real service worker, MessageChannel and IndexedDB. No push
 // subscription or external push service is needed to check the owner handshake.
+
+test('language preference reaches a newly installed worker and stays separate from its owner', async ({ page }) => {
+  await page.goto('/login')
+  await page.waitForFunction(() => (document.querySelector('#__nuxt') as any)?.__vue_app__?.$nuxt?.isHydrating === false)
+  await page.getByLabel('Bahasa', { exact: true }).selectOption('en')
+  await page.evaluate(async () => {
+    const source = '/_nuxt/utils/webPush.ts'
+    const { pushRegistration, setPushOwner } = await import(source)
+    await setPushOwner(await pushRegistration(true), 'language-test-owner')
+  })
+  const preference = (key: string) => page.evaluate(key => new Promise<string>((resolve, reject) => {
+    const request = indexedDB.open('dompet-santai-push-owner-v1', 1)
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const db = request.result
+      const transaction = db.transaction('settings')
+      const value = transaction.objectStore('settings').get(key)
+      transaction.oncomplete = () => { db.close(); resolve(value.result) }
+    }
+  }), key)
+  await expect.poll(() => preference('language')).toBe('en')
+  expect(await preference('owner')).toBe('language-test-owner')
+  await page.reload()
+  await page.waitForFunction(() => (document.querySelector('#__nuxt') as any)?.__vue_app__?.$nuxt?.isHydrating === false)
+  await expect(page.getByLabel('Language', { exact: true })).toHaveValue('en')
+  await page.getByLabel('Language', { exact: true }).selectOption('id')
+  await expect.poll(() => preference('language')).toBe('id')
+  expect(await preference('owner')).toBe('language-test-owner')
+})
 test('push worker stores and clears the account binding in real browser storage', async ({ page }) => {
   await page.goto('/offline.html')
   const saved = await page.evaluate(async () => {

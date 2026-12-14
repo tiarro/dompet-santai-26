@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DashboardEmptyState from './DashboardEmptyState.vue'
+
 import ProfileDialog from '~/components/ProfileDialog.vue';
 import ProfileAvatar from '~/components/ProfileAvatar.vue';
 import SavingsOverview from '~/components/SavingsOverview.vue';
@@ -18,11 +20,14 @@ import { localDate, noteAccounts, reservedSavings, summarizeNotes, type MoneyNot
 import { formatRupiah } from '~/utils/currency';
 import { summarizeBudgets } from '~/utils/budgets';
 import { summarizeSavings } from '~/utils/savings';
+const { t, locale, language, categoryLabel } = useAppLanguage()
+
 const props = defineProps<{ section?: 'home' | 'budgets' | 'history' | 'savings' | 'settings' }>();
 const historyPage = computed(() => props.section === 'history');
 const historyOverview = ref<InstanceType<typeof HistoryOverview> | null>(null);
 const savingsPage = computed(() => props.section === 'savings');
 const settingsPage = computed(() => props.section === 'settings');
+const settingsDirty = ref(false);
 const budgetPage = computed(() => props.section === 'budgets');
 const { catalog, ready: categoriesReady, storageError: categoriesError, save: saveCategory, readLatest: readLatestCategories } = useCategories();
 const { budgets: monthlyBudgets, ready: budgetsReady, storageError: budgetError, save: saveBudget } = useBudgets(readLatestCategories);
@@ -59,6 +64,9 @@ const greetingName = computed(() => {
   const name = user.value?.user_metadata?.username;
   return (typeof name === 'string' ? name.trim() : '') || user.value?.email || '';
 });
+const currentDateLabel = computed(() => new Intl.DateTimeFormat(locale.value, {
+  weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+}).format(new Date(`${today.value}T12:00:00`)));
 const notificationOwner = computed(() => user.value?.sub ?? '');
 const billStore = useBills();
 const notificationPanel = ref<InstanceType<typeof NotificationPanel> | null>(null);
@@ -74,12 +82,20 @@ onMounted(() => {
 });
 onBeforeUnmount(() => window.removeEventListener('scroll', syncNavScroll));
 const reminderClock = ref(new Date());
+const timeGreeting = computed(() => {
+  const hour = reminderClock.value.getHours();
+  if (hour >= 5 && hour < 11) return 'Selamat pagi';
+  if (hour >= 11 && hour < 15) return 'Selamat siang';
+  if (hour >= 15 && hour < 19) return 'Selamat sore';
+  return 'Selamat malam';
+});
 let reminderTimer: ReturnType<typeof setInterval> | undefined;
 function syncReminderClock() { reminderClock.value = new Date(); today.value = localDate(reminderClock.value); }
 onMounted(() => { syncReminderClock(); reminderTimer = setInterval(syncReminderClock, 30000); window.addEventListener('focus', syncReminderClock); });
 onBeforeUnmount(() => { clearInterval(reminderTimer); window.removeEventListener('focus', syncReminderClock); });
 const showNoteReminder = computed(() => ready.value && notesReminderDue(settings.value, notes.value, reminderClock.value));
 const notifications = computed(() => buildNotifications({
+  language: language.value,
   now: reminderClock.value, bills: billStore.items.value, budgets: monthlyBudgets.value, notes: notes.value,
   savings: savingsData.value, settings: settings.value, catalog: catalog.value,
   financeReady: ready.value && !storageError.value, billsReady: !billStore.error.value,
@@ -112,7 +128,7 @@ const balancesReady = computed(() => ready.value && !storageError.value);
 const latestAccount = computed(() => notes.value.at(-1)?.account);
 const totals = computed(() => summarizeNotes(notes.value, today.value));
 const summaryCards = computed(() => [
-  { label: "Saldo Nyata", value: balancesReady.value ? formatRupiah(totalBalance.value) : "—", icon: "account_balance_wallet", tone: "neutral" },
+  { label: "Saldo Nyata", value: balancesReady.value ? formatRupiah(totalBalance.value) : "—", helper: "Total semua dompet, termasuk tabungan", icon: "account_balance_wallet", tone: "neutral" },
   { label: "Uang Aman Dipakai", value: balancesReady.value ? formatRupiah(spendableBalance.value) : "—", helper: "Saldo dompet aktif di luar tabungan; belum termasuk tagihan", icon: "verified_user", tone: "primary" },
   { label: "Pengeluaran Hari Ini", value: balancesReady.value ? formatRupiah(totals.value.todayExpenses) : "—", helper: "Total catatan pengeluaran hari ini", icon: "receipt_long", tone: "neutral", danger: true },
 ]);
@@ -120,7 +136,7 @@ const summaryCards = computed(() => [
 const budgets = computed(() => summarizeBudgets(monthlyBudgets.value, notes.value, today.value.slice(0, 7), today.value, catalog.value).allocated.map(item => ({
   ...item,
   status: item.status === 'reached' || item.status === 'exceeded' ? 'low' : item.status,
-  detail: item.remaining < 0 ? 'Lebih ' + formatRupiah(-item.remaining) : 'Sisa ' + formatRupiah(item.remaining),
+  detail: item.remaining < 0 ? t('Lebih ') + formatRupiah(-item.remaining) : t('Sisa ') + formatRupiah(item.remaining),
 })));
 
 const recentNotes = computed(() => [...notes.value]
@@ -165,7 +181,7 @@ function categoryFor(note: MoneyNote) {
   return catalog.value[note.type].find(category => category.id === note.category) ?? { label: 'Kategori tidak tersedia', icon: 'category' };
 }
 function dateLabel(date: string) {
-  return date === today.value ? 'Hari ini' : new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(date + 'T12:00:00'));
+  return date === today.value ? t('Hari ini') : new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(date + 'T12:00:00'));
 }
 watch(() => user.value?.sub, () => { noteDialog.value?.close(); receiptViewer.value?.close(); dismissToast(); });
 // Close the topmost editors/viewers before their underlying detail panel restores page scrolling.
@@ -196,28 +212,28 @@ const desktopNavigation = [
 
 <template>
   <div class="dashboard-page">
-    <h1 data-testid="page-title" class="sr-only">Dompet Santai</h1>
+    <h1 data-testid="page-title" class="sr-only">{{ t("Dompet Santai") }}</h1>
     <header class="topbar" :class="{ 'topbar--scrolled': navScrolled }">
       <div class="user-greeting">
-        <button class="profile-trigger" type="button" aria-label="Edit profil" aria-haspopup="dialog" @click="profileDialog?.open()"><ProfileAvatar class="avatar" :src="profileImage" alt="Foto profil" /></button>
+        <button class="profile-trigger" type="button" :aria-label="t('Edit profil')" aria-haspopup="dialog" @click="profileDialog?.open()"><ProfileAvatar class="avatar" :src="profileImage" :alt="t('Foto profil')" /></button>
       </div>
       <div class="topbar__actions">
         <ThemeToggle /><button
           class="icon-button notification-trigger"
-          aria-label="Lihat notifikasi" aria-haspopup="dialog" @click="openNotifications"
+          :aria-label="t('Lihat notifikasi')" aria-haspopup="dialog" @click="openNotifications"
           type="button"
         >
           <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
-          <span v-if="unreadNotifications" class="notification-badge" :aria-label="`${unreadNotifications} notifikasi belum dibaca`">{{ unreadNotifications > 99 ? '99+' : unreadNotifications }}</span>
+          <span v-if="unreadNotifications" class="notification-badge" :aria-label="t('{count} notifikasi belum dibaca', { count: unreadNotifications })">{{ unreadNotifications > 99 ? '99+' : unreadNotifications }}</span>
         </button>
       </div>
     </header>
 
-    <aside class="desktop-sidebar" aria-label="Navigasi desktop">
+    <aside class="desktop-sidebar" :aria-label="t('Navigasi desktop')">
       <div class="desktop-sidebar__brand">
-        <button class="profile-trigger" type="button" aria-label="Edit profil" aria-haspopup="dialog" @click="profileDialog?.open()"><ProfileAvatar :src="profileImage" alt="Foto profil" /></button>
+        <button class="profile-trigger" type="button" :aria-label="t('Edit profil')" aria-haspopup="dialog" @click="profileDialog?.open()"><ProfileAvatar :src="profileImage" :alt="t('Foto profil')" /></button>
         <div>
-          <strong>Dompet Santai</strong>
+          <strong>{{ t("Dompet Santai") }}</strong>
         </div>
       </div>
       <nav class="desktop-sidebar__nav">
@@ -230,43 +246,58 @@ const desktopNavigation = [
           :aria-current="menuActive(item.label) ? 'page' : undefined" @click="navigateMenu(item.label)"
         >
           <span class="material-symbols-outlined" aria-hidden="true">{{ item.icon }}</span>
-          <span>{{ item.label }}</span>
+          <span>{{ t(item.label) }}</span>
         </button>
       </nav>
+      <div class="desktop-sidebar__settings">
+        <button class="desktop-sidebar__logout" type="button" @click="profileDialog?.openLogout()">
+          <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+          <span>{{ t("Keluar akun") }}</span>
+        </button>
+      </div>
     </aside>
 
     <header class="desktop-header">
       <div>
-        <h2 :title="greetingName || undefined">Halo, {{ greetingName || 'selamat datang' }}!</h2>
-        <p>Selamat pagi, kamu masih aman hari ini.</p>
+        <h2 :title="greetingName || undefined">{{ t("Halo,") }} {{ greetingName || t('selamat datang') }}!</h2>
+        <p>{{ t(timeGreeting) }}{{ t(", kamu masih aman hari ini.") }}</p>
       </div>
       <div class="desktop-header__actions">
         <ThemeToggle />
-        <button class="icon-button notification-trigger" aria-label="Lihat notifikasi" aria-haspopup="dialog" @click="openNotifications" type="button">
+        <button class="icon-button notification-trigger" :aria-label="t('Lihat notifikasi')" aria-haspopup="dialog" @click="openNotifications" type="button">
           <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
-          <span v-if="unreadNotifications" class="notification-badge" :aria-label="`${unreadNotifications} notifikasi belum dibaca`">{{ unreadNotifications > 99 ? '99+' : unreadNotifications }}</span>
+          <span v-if="unreadNotifications" class="notification-badge" :aria-label="t('{count} notifikasi belum dibaca', { count: unreadNotifications })">{{ unreadNotifications > 99 ? '99+' : unreadNotifications }}</span>
         </button>
-        <button class="desktop-add-note" type="button" aria-label="Tambah Catatan" @click="noteDialog?.open()">
+        <button class="desktop-add-note" type="button" :aria-label="t('Tambah Catatan')" @click="noteDialog?.open()">
           <span class="material-symbols-outlined">add</span
-          ><span>Tambah Catatan</span>
+          ><span>{{ t("Tambah Catatan") }}</span>
         </button>
       </div>
     </header>
 
     <PendingNotesCard />
-    <aside v-if="readOnlyOffline" class="preview-notice offline-snapshot-notice" role="status">Salinan data terakhir dari perangkat ini. Perubahan data memerlukan koneksi; catatan baru akan disimpan ke antrean.</aside>
+    <aside v-if="readOnlyOffline" class="preview-notice offline-snapshot-notice" role="status">{{ t("Salinan data terakhir dari perangkat ini. Perubahan data memerlukan koneksi; catatan baru akan disimpan ke antrean.") }}</aside>
     <main v-if="!budgetPage && !historyPage && !savingsPage && !settingsPage" class="dashboard-content home-content">
-      <aside v-if="showNoteReminder" class="preview-notice" role="status">Belum ada catatan hari ini. Luangkan sebentar untuk mencatat keuanganmu. <button class="view-receipt" @click="noteDialog?.open()">Catat sekarang</button></aside>
-      <section class="intro" aria-labelledby="intro-title">
-        <h2 id="intro-title">Selamat pagi, kamu masih aman hari ini.</h2>
-        <p>Catat pengeluaran dan pemasukanmu, satu per satu.</p>
-      </section>
-
-      <aside v-if="ready && !notes.length" class="preview-notice" role="status"><span class="material-symbols-outlined" aria-hidden="true">info</span>Belum ada transaksi. Saldo dimulai dari angka yang kamu masukkan saat onboarding; kamu bisa mengubahnya kapan saja di Pengaturan → Dompet dan saldo awal.</aside>
-
-      <p v-if="ready && notes.length" class="preview-notice"><span class="material-symbols-outlined" aria-hidden="true">info</span>Saldo awal mengikuti Pengaturan → Dompet dan saldo awal. Ringkasan diperbarui sesuai catatan dan tabunganmu.</p>
-      <p v-if="categoriesError || storageError" class="notes-error" role="alert">{{ categoriesError || storageError }}</p>
-      <section class="summary-grid" aria-label="Ringkasan keuangan">
+      <header class="home-heading" aria-labelledby="home-title">
+        <div class="home-heading__eyebrow-row">
+          <p class="home-heading__tagline eyebrow">{{ t('Langkah kecil, keuangan lebih tenang') }}</p>
+          <div class="page-date page-date--compact page-date--full"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span><time :datetime="today">{{ currentDateLabel }}</time></div>
+        </div>
+        <h2 id="home-title">{{ t('Beranda') }}</h2>
+        <p class="home-heading__description">{{ t('Catat pengeluaran dan pemasukanmu, satu per satu.') }}</p>
+      </header>
+      <aside v-if="ready" class="preview-notice note-reminder-notice" role="status">
+        <div v-if="showNoteReminder" class="note-reminder-notice__main">
+          <span class="note-reminder-notice__message">{{ t("Belum ada catatan hari ini. Luangkan sebentar untuk mencatat keuanganmu.") }}</span>
+          <button class="note-reminder-notice__action" type="button" @click="noteDialog?.open()">{{ t("Catat sekarang") }}</button>
+        </div>
+        <p class="note-reminder-notice__balance">
+          <span class="material-symbols-outlined" aria-hidden="true">info</span>
+          <span>{{ t(notes.length ? 'Saldo awal mengikuti Pengaturan → Dompet dan saldo awal. Ringkasan diperbarui sesuai catatan dan tabunganmu.' : 'Belum ada transaksi. Saldo dimulai dari angka yang kamu masukkan saat onboarding; kamu bisa mengubahnya kapan saja di Pengaturan → Dompet dan saldo awal.') }}</span>
+        </p>
+      </aside>
+      <p v-if="categoriesError || storageError" class="notes-error" role="alert">{{ t(categoriesError || storageError) }}</p>
+      <section class="summary-grid" :aria-label="t('Ringkasan keuangan')">
         <article
           v-for="card in summaryCards"
           :key="card.label"
@@ -276,9 +307,19 @@ const desktopNavigation = [
             { 'summary-card--danger': card.danger },
           ]"
         >
+          <span v-if="card.tone === 'primary'" class="summary-card__mascot" aria-hidden="true">
+            <span class="summary-card__mascot-ear summary-card__mascot-ear--left"></span>
+            <span class="summary-card__mascot-ear summary-card__mascot-ear--right"></span>
+            <span class="summary-card__mascot-slot"></span>
+            <span class="summary-card__mascot-eyes"><i></i><i></i></span>
+            <span class="summary-card__mascot-snout"><i></i><i></i></span>
+            <span class="summary-card__mascot-foot summary-card__mascot-foot--left"></span>
+            <span class="summary-card__mascot-foot summary-card__mascot-foot--right"></span>
+            <span class="summary-card__mascot-coin">{{ t("Rp") }}</span>
+          </span>
           <div class="summary-card__label">
             <span class="material-symbols-outlined">{{ card.icon }}</span>
-            <span>{{ card.label }}</span>
+            <span>{{ t(card.label) }}</span>
           </div>
           <div>
             <p class="summary-card__value">{{ card.value }}</p>
@@ -288,24 +329,22 @@ const desktopNavigation = [
                 class="material-symbols-outlined"
                 >info</span
               >
-              {{ card.helper }}
+              {{ t(card.helper) }}
             </p>
           </div>
         </article>
       </section>
 
-      <MonthlySummaryChart v-if="balancesReady" :notes="notes" :today="today" />
-
-      <div class="content-grid">
+      <div class="home-overview-row">
         <section class="budget-section widget-card" aria-labelledby="budget-title">
           <div class="section-heading">
-            <h2 id="budget-title">Kondisi Anggaran</h2>
-            <button type="button" @click="navigateTo('/anggaran')">Lihat Semua</button>
+            <h2 id="budget-title">{{ t("Kondisi Anggaran") }}</h2>
+            <button class="dashboard-view-link" type="button" @click="navigateTo('/anggaran')"><span class="material-symbols-outlined" aria-hidden="true">visibility</span><span>{{ t("Lihat Semua") }}</span></button>
           </div>
-          <p v-if="budgetError" class="notes-error" role="alert">{{ budgetError }}</p>
-          <p v-else-if="!budgetsReady || !ready" class="notes-count">Memuat anggaran...</p>
-          <div v-else-if="!budgets.length" class="notes-empty"><p>Belum ada anggaran bulan ini.</p><NuxtLink to="/anggaran" class="view-receipt">Atur Anggaran</NuxtLink></div>
-          <CardPagination v-else :items="budgets" label="Kondisi Anggaran" :reset-key="`${user?.sub}:${today.slice(0, 7)}`" v-slot="{ items }">
+          <p v-if="budgetError" class="notes-error" role="alert">{{ t(budgetError) }}</p>
+          <p v-else-if="!budgetsReady || !ready" class="notes-count">{{ t("Memuat anggaran...") }}</p>
+          <DashboardEmptyState v-else-if="!budgets.length" icon="account_balance_wallet" message="Belum ada anggaran bulan ini." action-label="Atur Anggaran" to="/anggaran" />
+          <CardPagination v-else :items="budgets" :page-size="2" :label="t('Kondisi Anggaran')" :reset-key="`${user?.sub}:${today.slice(0, 7)}`" v-slot="{ items }">
           <div class="budget-list">
             <article
               v-for="budget in items"
@@ -318,7 +357,7 @@ const desktopNavigation = [
                   <span class="budget-icon material-symbols-outlined">{{
                     budget.icon
                   }}</span>
-                  <span>{{ budget.label }}</span>
+                  <span>{{ categoryLabel(budget) }}</span>
                 </div>
                 <span class="budget-card__detail">{{ budget.detail }}</span>
               </div>
@@ -333,24 +372,27 @@ const desktopNavigation = [
           </CardPagination>
 
         </section>
+        <MonthlySummaryChart v-if="balancesReady" :notes="notes" :today="today" />
+      </div>
 
-        <aside class="side-widgets">
+      <aside class="side-widgets home-side-widgets">
           <BillsCard :bills="billStore" :today="today" :catalog="catalog" :active-accounts="settings.activeAccounts" :ready="ready && categoriesReady" />
 
           <section
             v-if="savingsReady && homeSavings.length && !savingsError"
-            class="widget-card savings-card"
+            class="widget-card savings-card savings-card--featured"
             aria-labelledby="savings-title"
           >
             <div class="savings-card__heading">
-              <h2 id="savings-title">Target Tabungan</h2>
+              <h2 id="savings-title">{{ t("Target Tabungan") }}</h2>
               <span class="material-symbols-outlined">flag</span>
             </div>
-            <CardPagination :items="homeSavings" label="Target Tabungan" :reset-key="user?.sub" v-slot="{ items }">
+            <CardPagination :items="homeSavings" :page-size="6" :label="t('Target Tabungan')" :reset-key="user?.sub" v-slot="{ items }">
+            <div class="home-savings-list">
             <article v-for="featuredSavings in items" :key="featuredSavings.id" class="home-savings-item">
             <div
               class="savings-progress"
-              :aria-label="featuredSavings.name + ' ' + featuredSavings.progress + ' persen'"
+              :aria-label="featuredSavings.name + ' ' + featuredSavings.progress + t(' persen')"
             >
               <svg viewBox="0 0 100 100" aria-hidden="true">
                 <circle
@@ -371,62 +413,72 @@ const desktopNavigation = [
             </div>
             <div class="savings-card__copy">
               <h3>{{ featuredSavings.name }}</h3>
-              <p>Terkumpul {{ formatRupiah(featuredSavings.balance) }} dari {{ formatRupiah(featuredSavings.target) }}</p>
-              <p v-if="featuredSavings.archived">Diarsipkan</p>
+              <p>{{ t("Terkumpul") }} {{ formatRupiah(featuredSavings.balance) }} {{ t("dari") }} {{ formatRupiah(featuredSavings.target) }}</p>
+              <p v-if="featuredSavings.archived">{{ t("Diarsipkan") }}</p>
             </div>
             </article>
+            </div>
             </CardPagination>
-            <NuxtLink class="view-receipt" to="/tabungan">Kelola Tabungan</NuxtLink>
+            <NuxtLink class="savings-card__action primary" to="/tabungan"><span class="material-symbols-outlined" aria-hidden="true">add</span><span>{{ t("Kelola Tabungan") }}</span></NuxtLink>
           </section>
-          <section v-else class="widget-card savings-card"><h2>Target Tabungan</h2><p v-if="savingsError" role="alert">{{ savingsError }}</p><p v-else-if="!savingsReady">Memuat tabungan...</p><template v-else><p>Belum ada target tabungan. Mulai sisihkan dana untuk tujuanmu.</p><NuxtLink class="view-receipt" to="/tabungan">Buat Target Tabungan</NuxtLink></template></section>
-        </aside>
-      </div>
+          <section v-else class="widget-card savings-card savings-card--empty" aria-labelledby="savings-empty-title">
+            <div class="savings-card__heading"><h2 id="savings-empty-title">{{ t("Target Tabungan") }}</h2><span class="material-symbols-outlined" aria-hidden="true">flag</span></div>
+            <p v-if="savingsError" role="alert">{{ t(savingsError) }}</p>
+            <p v-else-if="!savingsReady">{{ t("Memuat tabungan...") }}</p>
+            <DashboardEmptyState v-else icon="savings" message="Belum ada target tabungan. Mulai sisihkan dana untuk tujuanmu." action-label="Buat Target Tabungan" to="/tabungan" />
+          </section>
+      </aside>
       <section class="recent-notes widget-card" aria-labelledby="recent-notes-title">
         <div class="section-heading">
-          <h2 id="recent-notes-title">Catatan Terbaru</h2>
-
+          <h2 id="recent-notes-title">{{ t("Catatan Terbaru") }}</h2>
+          <NuxtLink to="/riwayat" class="view-receipt dashboard-view-link"><span class="material-symbols-outlined" aria-hidden="true">visibility</span><span>{{ t("Lihat semua riwayat") }}</span></NuxtLink>
         </div>
-        <CardPagination :items="recentNotes" label="Catatan Terbaru" :reset-key="user?.sub" v-slot="{ items }">
+        <CardPagination :items="recentNotes" :page-size="4" :label="t('Catatan Terbaru')" :reset-key="user?.sub" v-slot="{ items }">
         <ul v-if="items.length" class="note-list">
           <li v-for="note in items" :key="note.id" class="saved-note">
             <span class="saved-note__icon material-symbols-outlined" aria-hidden="true">{{ categoryFor(note).icon }}</span>
             <div class="saved-note__copy">
-              <strong>{{ note.description || categoryFor(note).label }}</strong>
-              <p>{{ categoryFor(note).label }} &middot; {{ noteAccounts.find(account => account.id === note.account)?.label }} &middot; {{ dateLabel(note.date) }}</p>
-              <button v-if="note.receipt" type="button" class="view-receipt" @click="receiptViewer?.open(note.receipt)"><span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>Lihat struk</button>
+              <strong>{{ note.description || categoryLabel(categoryFor(note)) }}</strong>
+              <p>{{ categoryLabel(categoryFor(note)) }} &middot; {{ t(noteAccounts.find(account => account.id === note.account)?.label) }} &middot; {{ dateLabel(note.date) }}</p>
+              <button v-if="note.receipt" type="button" class="view-receipt" @click="receiptViewer?.open(note.receipt)"><span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>{{ t("Lihat struk") }}</button>
             </div>
             <span class="saved-note__amount" :class="{ 'saved-note__amount--income': note.type === 'income' }">
-              <span class="sr-only">{{ note.type === 'income' ? 'Pemasukan' : 'Pengeluaran' }}</span>
+              <span class="sr-only">{{ note.type === 'income' ? t('Pemasukan') : t('Pengeluaran') }}</span>
               {{ note.type === 'income' ? '+' : '\u2212' }}{{ formatRupiah(note.amount) }}
             </span>
           </li>
         </ul>
-        <div v-else class="notes-empty">
-          <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
-          <p>Belum ada catatan keuangan.</p>
-          <span>Catatan yang kamu simpan akan muncul di sini. Mulai dari pengeluaran atau pemasukan pertamamu.</span>
-          <button type="button" class="view-receipt" @click="noteDialog?.open()">Buat catatan pertama</button>
-        </div>
+        <DashboardEmptyState v-else icon="edit_note" message="Belum ada catatan keuangan." description="Catatan yang kamu simpan akan muncul di sini. Mulai dari pengeluaran atau pemasukan pertamamu." action-label="Buat catatan pertama" @action="noteDialog?.open()" />
         </CardPagination>
-        <NuxtLink to="/riwayat" class="view-receipt">Lihat semua riwayat</NuxtLink>
       </section>
     </main>
-    <main v-else-if="settingsPage" class="dashboard-content"><SettingsOverview :key="user?.sub" @edit-profile="profileDialog?.open()" /></main>
-    <main v-else-if="savingsPage" class="dashboard-content"><SavingsOverview :key="user?.sub" :get-categories="readLatestCategories" :today="today" /></main>
+    <main v-else-if="settingsPage" class="dashboard-content">
+      <SettingsOverview :key="user?.sub" :profile-image="profileImage" @edit-profile="profileDialog?.open()" @draft-change="settingsDirty = $event">
+        <template #date><div class="page-date page-date--compact page-date--full"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span><time :datetime="today">{{ currentDateLabel }}</time></div></template>
+      </SettingsOverview>
+    </main>
+    <main v-else-if="savingsPage" class="dashboard-content">
+      <SavingsOverview :key="user?.sub" :get-categories="readLatestCategories" :today="today">
+        <template #date><div class="page-date page-date--compact page-date--full"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span><time :datetime="today">{{ currentDateLabel }}</time></div></template>
+      </SavingsOverview>
+    </main>
     <main v-else-if="budgetPage" class="dashboard-content">
-      <BudgetOverview :key="user?.sub" :accounts="accounts" :budgets="monthlyBudgets" :notes="notes" :today="today" :ready="ready && budgetsReady && categoriesReady" :error="categoriesError || storageError || budgetError" :catalog="catalog" :save-category="saveCategory" :categories-ready="categoriesReady" :save="saveBudget" @expense="openBudgetExpense" />
+      <BudgetOverview :key="user?.sub" :accounts="accounts" :budgets="monthlyBudgets" :notes="notes" :today="today" :ready="ready && budgetsReady && categoriesReady" :error="categoriesError || storageError || budgetError" :catalog="catalog" :save-category="saveCategory" :categories-ready="categoriesReady" :save="saveBudget" @expense="openBudgetExpense">
+        <template #date><div class="page-date page-date--compact page-date--full"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span><time :datetime="today">{{ currentDateLabel }}</time></div></template>
+      </BudgetOverview>
     </main>
     <main v-else class="dashboard-content">
-      <HistoryOverview ref="historyOverview" :key="user?.sub" :notes="notes" :catalog="catalog" :today="today" :ready="ready && categoriesReady" :error="categoriesError || storageError" :remove="removeHistory" @add="noteDialog?.open()" @edit="noteDialog?.edit($event)" @deleted="deleted">
+      <HistoryOverview ref="historyOverview" :key="user?.sub" :notes="notes" :catalog="catalog" :today="today" :openings="openings" :movements="savingsData.movements" :total-balance="totalBalance" :ready="ready && categoriesReady" :error="categoriesError || storageError" :remove="removeHistory" @add="noteDialog?.open()" @edit="noteDialog?.edit($event)" @deleted="deleted">
+        <template #date><div class="page-date page-date--compact page-date--full"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span><time :datetime="today">{{ currentDateLabel }}</time></div></template>
         <template #notification>
           <div v-if="toast" class="note-toast note-toast--inline">
             <div class="note-toast__row">
               <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
-              <span role="status">{{ toast }}</span>
-              <button v-if="undoId" type="button" class="undo-note" @click="undo">Urungkan</button>
-              <button type="button" class="dismiss-toast" aria-label="Tutup pemberitahuan" @click="dismissToast"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+              <span role="status">{{ t(toast) }}</span>
+              <button v-if="undoId" type="button" class="undo-note" @click="undo">{{ t("Urungkan") }}</button>
+              <button type="button" class="dismiss-toast" :aria-label="t('Tutup pemberitahuan')" @click="dismissToast"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
             </div>
-            <p v-if="undoError" class="notes-error" role="alert">{{ undoError }}</p>
+            <p v-if="undoError" class="notes-error" role="alert">{{ t(undoError) }}</p>
           </div>
         </template>
       </HistoryOverview>
@@ -438,18 +490,18 @@ const desktopNavigation = [
     <div v-if="toast && !historyPage" class="note-toast">
       <div class="note-toast__row">
         <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
-        <span role="status">{{ toast }}</span>
-        <button v-if="undoId" type="button" class="undo-note" @click="undo">Urungkan</button>
-        <button type="button" class="dismiss-toast" aria-label="Tutup pemberitahuan" @click="dismissToast"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+        <span role="status">{{ t(toast) }}</span>
+        <button v-if="undoId" type="button" class="undo-note" @click="undo">{{ t("Urungkan") }}</button>
+        <button type="button" class="dismiss-toast" :aria-label="t('Tutup pemberitahuan')" @click="dismissToast"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
       </div>
-      <p v-if="undoError" class="notes-error" role="alert">{{ undoError }}</p>
+      <p v-if="undoError" class="notes-error" role="alert">{{ t(undoError) }}</p>
     </div>
 
-    <button class="add-note" type="button" aria-label="Tambah Catatan" @click="noteDialog?.open()">
+    <button v-if="!settingsPage || !settingsDirty" class="add-note" type="button" :aria-label="t('Tambah Catatan')" @click="noteDialog?.open()">
       <span class="material-symbols-outlined">add</span
-      ><span>Tambah Catatan</span>
+      ><span>{{ t("Tambah Catatan") }}</span>
     </button>
-    <nav class="bottom-nav" aria-label="Navigasi utama">
+    <nav class="bottom-nav" :aria-label="t('Navigasi utama')">
       <button
         v-for="item in navigation"
         :key="item.label"
@@ -459,7 +511,7 @@ const desktopNavigation = [
         :aria-current="menuActive(item.label) ? 'page' : undefined" @click="navigateMenu(item.label)"
       >
         <span class="material-symbols-outlined" aria-hidden="true">{{ item.icon }}</span
-        ><span>{{ item.label }}</span>
+        ><span>{{ t(item.label) }}</span>
       </button>
     </nav>
   </div>
@@ -470,6 +522,14 @@ const desktopNavigation = [
 .notification-badge { position: absolute; top: -.2rem; right: -.25rem; display: grid; place-items: center; min-width: 1.15rem; height: 1.15rem; padding: 0 .2rem; box-sizing: border-box; border: 2px solid var(--surface); border-radius: 1rem; color: #fff; background: #c44242; font-size: .6rem; font-weight: 800; line-height: 1; }
 .home-savings-item { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; gap: 1rem; padding-block: 1rem; }
 .home-savings-item + .home-savings-item { border-top: 1px solid var(--line); }
+.savings-card--featured { display: flex; flex-direction: column; }
+.savings-card--featured :deep(.paginated-card) { display: flex; flex: 1; flex-direction: column; }
+.home-savings-list { margin-top: var(--home-space, .8rem); }
+.savings-card--featured :deep(.card-pagination) { margin-top: auto; }
+.savings-card--empty { display: flex; flex-direction: column; }
+.savings-card__action { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.75rem; margin-top: 1rem; padding: .65rem 1rem; border: 0; border-radius: .75rem; color: #fff; font-size: .78rem; font-weight: 800; text-decoration: none; box-shadow: 0 .3rem .7rem rgb(70 48 115 / 18%); }
+.savings-card__action .material-symbols-outlined { font-size: 1.1rem; }
+.savings-card__action:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 .home-savings-item .savings-progress { width: 4.5rem; height: 4.5rem; margin: 0; }
 .home-savings-item .savings-progress strong { font-size: .9rem; }
 .home-savings-item .savings-card__copy { min-width: 0; text-align: left; }
@@ -482,9 +542,11 @@ const desktopNavigation = [
 .offline-snapshot-notice { margin-inline: var(--page-gutter); }
 @media (min-width: 64rem) { .offline-snapshot-notice { margin-left: calc(17.5rem + var(--page-gutter)); } }
 .notes-error { color: var(--danger); font-size: .78rem; line-height: 1.5; }
-.recent-notes { margin-top: 1.5rem; }
+.recent-notes { display: flex; flex-direction: column; margin-top: 1.5rem; }
+.recent-notes > :deep(.paginated-card) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .note-list { padding: 0; margin: .75rem 0 0; list-style: none; }
 .saved-note { display: flex; align-items: center; gap: .75rem; padding: .85rem 0; border-top: 1px solid var(--line); }
+.recent-notes .note-list > .saved-note:first-child { border-top: 0; }
 .saved-note__icon { display: grid; flex: none; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .75rem; color: var(--teal); background: color-mix(in srgb, var(--teal) 10%, var(--surface)); font-size: 1.2rem; }
 .saved-note__copy { flex: 1; min-width: 0; }
 .saved-note__copy strong { display: block; overflow-wrap: anywhere; font-size: .8rem; }
@@ -492,13 +554,10 @@ const desktopNavigation = [
 .view-receipt { display: inline-flex; align-items: center; gap: .25rem; min-height: 2rem; margin-top: .2rem; padding: .25rem .4rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--teal); background: var(--canvas); font: inherit; font-size: .7rem; cursor: pointer; }
 .view-receipt .material-symbols-outlined { font-size: 1rem; }
 .view-receipt:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-html.theme-dark .view-receipt { color: #74d9cb; }
+html.theme-dark .view-receipt { color: var(--teal); }
 .saved-note__amount { flex: none; font-size: .85rem; font-weight: 800; }
 .saved-note__amount--income { color: var(--teal); }
-.notes-empty { padding: 1.5rem .5rem; color: var(--muted); text-align: center; }
-.notes-empty > .material-symbols-outlined { color: var(--teal); font-size: 2rem; }
-.notes-empty p { margin: .5rem 0 .25rem; color: var(--ink); font-size: .82rem; font-weight: 700; }
-.notes-empty > span:last-child, .notes-count { color: var(--muted); font-size: .72rem; line-height: 1.5; }
+.notes-count { color: var(--muted); font-size: .72rem; line-height: 1.5; }
 .note-toast { position: fixed; bottom: 2rem; left: calc(50% + 8.75rem); z-index: 40; width: max-content; max-width: min(32rem, calc(100% - 2rem)); transform: translateX(-50%); padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .85rem; color: var(--ink); background: var(--surface); box-shadow: 0 .5rem 2rem rgb(0 0 0 / 18%); }
 .note-toast__row { display: flex; align-items: center; gap: .65rem; font-size: .78rem; }
 .note-toast__row > .material-symbols-outlined { color: var(--teal); font-size: 1.25rem; }
@@ -506,7 +565,7 @@ html.theme-dark .view-receipt { color: #74d9cb; }
 .note-toast .dismiss-toast { display: grid; place-items: center; color: var(--muted); }
 .dismiss-toast .material-symbols-outlined { font-size: 1.1rem; }
 .note-toast button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-html.theme-dark .saved-note__amount--income { color: #74d9cb; }
+html.theme-dark .saved-note__amount--income { color: var(--teal); }
 @media (max-width: 1023px) { .note-toast { bottom: 10.5rem; left: 50%; } }
 @media (max-width: 480px) {
   .saved-note { flex-wrap: wrap; gap: .5rem; }
@@ -578,6 +637,11 @@ html.theme-dark .saved-note__amount--income { color: #74d9cb; }
   font-size: 0.8125rem;
   font-weight: 800;
 }
+.page-date { display: inline-flex; align-items: center; gap: .45rem; width: fit-content; max-width: 100%; padding: .4rem .7rem; border: 1px solid color-mix(in srgb, var(--teal) 16%, var(--line)); border-radius: .7rem; color: var(--muted); background: color-mix(in srgb, var(--teal) 5%, var(--surface)); font-size: .73rem; font-weight: 700; line-height: 1.35; text-transform: capitalize; }
+.page-date--compact { padding: .35rem .55rem; font-size: .68rem; white-space: nowrap; }
+.page-date--full { gap: .25rem; padding: .25rem .4rem; font-size: .58rem; }
+.page-date--full .material-symbols-outlined { font-size: .85rem; }
+.page-date .material-symbols-outlined { color: var(--teal); font-size: 1rem; }
 .profile-trigger { display: grid; place-items: center; flex-shrink: 0; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
 .profile-trigger:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
 .topbar__actions { flex-shrink: 0; }
@@ -615,22 +679,28 @@ html.theme-dark .saved-note__amount--income { color: #74d9cb; }
   margin: 0 auto;
   padding: 1.15rem 1.25rem 2rem;
 }
-.intro {
-  padding: 0.3rem 0 0.25rem;
-}
-.intro h2 {
-  max-width: 34rem;
+.home-heading__eyebrow-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.home-heading__tagline {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
-  font-size: clamp(1.55rem, 5vw, 2.35rem);
-  line-height: 1.18;
-  letter-spacing: -0.045em;
-  font-weight: 700;
+  color: var(--teal);
+  font-size: .7rem;
+  line-height: 1.6;
+  font-weight: 800;
+  letter-spacing: .04em;
 }
-.intro p {
-  margin: 0.55rem 0 0;
+.home-heading__eyebrow-row > .page-date { flex: 0 0 auto; margin-left: auto; }
+.home-heading h2 { margin: .5rem 0; font-size: clamp(1.8rem, 4vw, 2.4rem); letter-spacing: -.04em; }
+.home-heading__description {
+  margin: 0;
   color: var(--muted);
-  font-size: 0.79rem;
+  font-size: .84rem;
   line-height: 1.5;
+}
+@media (max-width: 640px) {
+  .home-heading__eyebrow-row { gap: .35rem; }
+  .home-heading__tagline { font-size: .58rem; letter-spacing: 0; }
 }
 .summary-grid {
   display: grid;
@@ -1004,12 +1074,12 @@ html.theme-dark .saved-note__amount--income { color: #74d9cb; }
   font-variation-settings: "FILL" 1;
 }
 html.theme-dark .dashboard-page {
-  --teal: #74d9cb;
-  --teal-dark: #a2f1e4;
-  --teal-pale: #1e4d47;
+  --teal: #b69afa;
+  --teal-dark: #d0bdff;
+  --teal-pale: #35294f;
   --ink: #e1e4e1;
   --muted: #c0c8c4;
-  --line: #424a47;
+  --line: #423a50;
   --canvas: #121615;
   --surface: #1c2120;
   --warm: #f5d67c;
@@ -1019,10 +1089,10 @@ html.theme-dark .dashboard-page {
 .theme-dark .topbar,
 .theme-dark .desktop-header {
   background: rgb(18 22 21 / 92%);
-  border-color: #424a47;
+  border-color: var(--line);
 }
 .theme-dark .summary-card--primary {
-  border-color: #74d9cb;
+  border-color: var(--teal);
   background: #0f6b62;
 }
 .theme-dark .budget-card--low {
@@ -1030,7 +1100,7 @@ html.theme-dark .dashboard-page {
   background: #2a1b1b;
 }
 .theme-dark .budget-card--safe .budget-icon {
-  color: #8becae;
+  color: var(--teal);
   background: #174b29;
 }
 .theme-dark .budget-card--near-limit .budget-icon {
@@ -1038,7 +1108,7 @@ html.theme-dark .dashboard-page {
   background: #1c355d;
 }
 .theme-dark .weekly-summary {
-  border-color: #376b47;
+  border-color: var(--teal);
   background: #1b3623;
 }
 .theme-dark .bill-icon {
@@ -1046,7 +1116,7 @@ html.theme-dark .dashboard-page {
   background: #2c3431;
 }
 .theme-dark .bottom-nav {
-  border-color: #424a47;
+  border-color: var(--line);
   background: rgb(28 33 32 / 96%);
 }
 .theme-dark .progress-track,
@@ -1055,27 +1125,28 @@ html.theme-dark .dashboard-page {
   stroke: #36403d;
 }
 .theme-dark .savings-progress__value {
-  stroke: #74d9cb;
+  stroke: var(--teal);
 }
 .theme-dark .desktop-sidebar {
-  border-color: #424a47;
+  border-color: var(--line);
   background: #1c2120;
 }
-.theme-dark .desktop-sidebar__item:hover {
+.theme-dark .desktop-sidebar__item:hover,
+.theme-dark .desktop-sidebar__logout:hover {
   background: #293431;
 }
 .theme-dark .desktop-sidebar__item--active {
   background: #1e4d47;
 }
 .theme-dark .desktop-add-note {
-  color: #003731;
+  color: #211832;
   background: #74d9cb;
 }
 .theme-dark .icon-button {
   color: #d8e0dc;
 }
 .theme-dark .add-note {
-  color: #003731;
+  color: #211832;
   background: #74d9cb;
 }
 @media (min-width: 48rem) {
@@ -1147,7 +1218,8 @@ html.theme-dark .dashboard-page {
     text-align: left;
     cursor: pointer;
   }
-  .desktop-sidebar__item:hover {
+  .desktop-sidebar__item:hover,
+  .desktop-sidebar__logout:hover {
     background: #eff4f1;
   }
   .desktop-sidebar__item--active {
@@ -1159,6 +1231,31 @@ html.theme-dark .dashboard-page {
   }
   .desktop-sidebar__settings {
     margin-top: auto;
+    padding: 1rem 1.5rem 0;
+    border-top: 1px solid var(--line);
+  }
+  .desktop-sidebar__logout {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.8rem 0.75rem;
+    border: 0;
+    border-radius: 0.6rem;
+    color: var(--muted);
+    background: transparent;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+  }
+  .desktop-sidebar__logout .material-symbols-outlined {
+    font-size: 1.2rem;
+  }
+  .desktop-sidebar__logout:focus-visible {
+    outline: 3px solid var(--teal);
+    outline-offset: 3px;
   }
   .dashboard-content {
     width: auto;
@@ -1280,9 +1377,6 @@ html.theme-dark .dashboard-page {
   .dashboard-content {
     padding-top: 1.25rem;
   }
-  .intro {
-    display: none;
-  }
   .summary-card {
     min-height: 8.1rem;
     border-radius: 0.45rem;
@@ -1340,15 +1434,15 @@ html.theme-dark .dashboard-page {
 }
 @media (min-width: 64rem) {
   html.theme-dark .dashboard-page {
-    --teal: #0d9488;
-    --teal-dark: #14b8a6;
-    --teal-pale: #0d9488;
+    --teal: #b69afa;
+    --teal-dark: #d0bdff;
+    --teal-pale: #35294f;
     --ink: #e1e3e4;
     --muted: #cac4d0;
     --line: #333333;
     --canvas: #121212;
     --surface: #1e1e1e;
-    --warm: #6bff8f;
+    --warm: #b69afa;
     --warning: #a8c7fa;
     --danger: #ffb4ab;
     background: #121212;
@@ -1359,7 +1453,7 @@ html.theme-dark .dashboard-page {
     border-color: #333333;
   }
   .theme-dark .desktop-sidebar__item--active {
-    border-left-color: #0d9488;
+    border-left-color: var(--teal);
     background: rgb(13 148 136 / 10%);
   }
   .theme-dark .summary-card:not(.summary-card--primary),
@@ -1369,21 +1463,21 @@ html.theme-dark .dashboard-page {
     background: #1e1e1e;
   }
   .theme-dark .summary-card--primary {
-    border-color: rgb(13 148 136 / 50%);
+    border-color: color-mix(in srgb, var(--teal) 50%, transparent);
     background: #0d9488;
   }
   .theme-dark .summary-card--primary::after {
     border-color: rgb(255 255 255 / 12%);
   }
   .theme-dark .budget-card--safe .budget-icon {
-    color: #6bff8f;
+    color: var(--teal);
     background: rgb(0 107 45 / 20%);
   }
   .theme-dark .budget-card--safe .budget-card__detail {
-    color: #6bff8f;
+    color: var(--teal);
   }
   .theme-dark .budget-card--safe .progress-value {
-    background-color: #6bff8f;
+    background-color: var(--teal);
   }
   .theme-dark .budget-card--near-limit .budget-icon {
     color: #a8c7fa;
@@ -1407,12 +1501,12 @@ html.theme-dark .dashboard-page {
     background: #333333;
   }
   .theme-dark .weekly-summary {
-    border-color: rgb(0 107 45 / 20%);
+    border-color: color-mix(in srgb, var(--teal) 20%, transparent);
     background: rgb(0 107 45 / 10%);
   }
   .theme-dark .weekly-summary__icon,
   .theme-dark .weekly-summary strong {
-    color: #6bff8f;
+    color: var(--teal);
   }
   .theme-dark .bill-icon {
     color: #cac4d0;
@@ -1426,7 +1520,7 @@ html.theme-dark .dashboard-page {
     stroke: #49454f;
   }
   .theme-dark .savings-progress__value {
-    stroke: #0d9488;
+    stroke: var(--teal);
   }
   .theme-dark .desktop-add-note {
     color: #fff;

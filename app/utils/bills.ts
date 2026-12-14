@@ -13,13 +13,13 @@ export function validateBill(draft: BillDraft) {
   if (!validNoteDate(draft.due_on) || draft.due_on > '9998-12-31') throw new Error('Pilih tanggal jatuh tempo yang valid.')
   if (!['once', 'monthly'].includes(draft.recurrence)) throw new Error('Pilih pengulangan tagihan.')
 }
-export function billStatus(bill: Pick<Bill, 'status' | 'due_on'>, today = localDate()) {
+export function billStatus(bill: Pick<Bill, 'status' | 'due_on'>, today = localDate(), locale = 'id-ID') {
   if (bill.status === 'paid') return { label: 'Lunas', tone: 'paid' }
   const days = Math.round((Date.parse(bill.due_on + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000)
   if (days < 0) return { label: 'Terlambat', tone: 'late' }
   if (days === 0) return { label: 'Hari ini', tone: 'today' }
   if (days <= 3) return { label: 'Segera jatuh tempo', tone: 'soon' }
-  return { label: new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(bill.due_on + 'T12:00:00')), tone: 'normal' }
+  return { label: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(bill.due_on + 'T12:00:00')), tone: 'normal' }
 }
 export function sortBills(bills: Bill[]) {
   return [...bills].sort((a, b) => a.due_on.localeCompare(b.due_on) || a.id.localeCompare(b.id))

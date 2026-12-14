@@ -1,4 +1,7 @@
 <script setup lang="ts">
+const { t } = useAppLanguage()
+
+
 const props = defineProps<{ id: string; disabled?: boolean; required?: boolean }>()
 const model = defineModel<string>({ required: true })
 const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
@@ -16,9 +19,9 @@ function changeYear(event: Event) {
 <template>
   <span class="budget-month-input">
     <select :id="props.id" :value="model.slice(5, 7)" :disabled="disabled" :required="required" @change="changeMonth">
-      <option v-for="(name, index) in months" :key="name" :value="String(index + 1).padStart(2, '0')">{{ name }}</option>
+      <option v-for="(name, index) in months" :key="name" :value="String(index + 1).padStart(2, '0')">{{ t(name) }}</option>
     </select>
-    <input :id="`${props.id}-year`" aria-label="Tahun anggaran" type="number" min="1900" max="9999" step="1" :value="model.slice(0, 4)" :disabled="disabled" :required="required" @change="changeYear">
+    <input :id="`${props.id}-year`" :aria-label="t('Tahun anggaran')" type="number" min="1900" max="9999" step="1" :value="model.slice(0, 4)" :disabled="disabled" :required="required" @change="changeYear">
   </span>
 </template>
 

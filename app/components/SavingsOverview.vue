@@ -1,38 +1,98 @@
 <script setup lang="ts">
+
 import BaseModal from './BaseModal.vue'
+import NumberedPagination from './NumberedPagination.vue'
+import SavingsFocusBanner from './SavingsFocusBanner.vue'
+import SavingsReminderPanel from './SavingsReminderPanel.vue'
 import type { CategoryCatalog } from '~/utils/categories'
 import { formatRupiah } from '~/utils/currency'
-import { maxNoteAmount, noteAccounts } from '~/utils/notes'
+import { reportRupiahValidity } from '~/utils/rupiahInput'
+import { localDate, maxNoteAmount, noteAccounts } from '~/utils/notes'
 import { goalBalance, savingsIcons, summarizeSavings, type SavingsGoal, type GoalDraft } from '~/utils/savings'
+const { t, locale } = useAppLanguage()
+
 const props = defineProps<{ getCategories: () => CategoryCatalog; today: string }>()
-const { data, ready, error, balances, save, transfer, status } = useSavings(props.getCategories)
+const { data, ready, error, balances, save, transfer, depositForGoals, status } = useSavings(props.getCategories)
 const summary = computed(() => summarizeSavings(data.value, props.today))
-const filter = ref('active')
+const targetTabs = [
+  { id: 'active', label: 'Aktif' },
+  { id: 'completed', label: 'Tercapai' },
+  { id: 'archived', label: 'Arsip' },
+] as const
+const filter = ref<(typeof targetTabs)[number]['id']>('active')
 const selected = ref('')
 const detail = computed(() => summary.value.goals.find(goal => goal.id === selected.value))
-const visible = computed(() => summary.value.goals.filter(goal => filter.value === 'archived' ? goal.archived : !goal.archived && (filter.value === 'completed' ? goal.complete : true)))
+const targetGroups = computed(() => {
+  const active = summary.value.goals.filter(goal => !goal.archived)
+  return { active, completed: active.filter(goal => goal.complete), archived: summary.value.goals.filter(goal => goal.archived) }
+})
+const visible = computed(() => targetGroups.value[filter.value])
+const pageSize = 9
+function paginate<T>(items: () => T[], resetKey: () => string) {
+  const page = ref(1)
+  const pageCount = computed(() => Math.max(1, Math.ceil(items().length / pageSize)))
+  const currentPage = computed(() => Math.min(page.value, pageCount.value))
+  const pageItems = computed(() => {
+    const start = (currentPage.value - 1) * pageSize
+    return items().slice(start, start + pageSize)
+  })
+  watch(resetKey, () => { page.value = 1 })
+  watch(pageCount, count => { page.value = Math.min(page.value, count) })
+  return { page, pageCount, currentPage, pageItems }
+}
+const { page: targetPage, pageCount: targetPageCount, currentPage: currentTargetPage, pageItems: pagedTargets } =
+  paginate(() => visible.value, () => filter.value)
 const { data: settings } = useSettings()
-const reminders = computed(() => settings.value.reminders.savings ? summary.value.goals.filter(goal => goal.reminderDue) : [])
+const activeReminderGoals = computed(() => targetGroups.value.active.filter(goal => !goal.complete))
+const reminders = computed(() => settings.value.reminders.savings ? activeReminderGoals.value.filter(goal => goal.reminderDue) : [])
+const upcomingDeadlineDays = 30
+const focusGoal = computed(() => {
+  const goals = summary.value.goals.filter(goal => !goal.archived)
+  const lastDay = new Date(props.today + 'T12:00:00')
+  lastDay.setDate(lastDay.getDate() + upcomingDeadlineDays)
+  const until = localDate(lastDay)
+  const closest = goals
+    .filter(goal => !goal.complete && goal.deadline >= props.today && goal.deadline <= until)
+    .sort((a, b) => a.deadline.localeCompare(b.deadline))[0]
+  return closest
+    ?? reminders.value[0]
+    ?? goals.find(goal => !goal.complete)
+    ?? goals[0]
+})
 const historyGoal = ref('')
+function selectGoal(goal: SavingsGoal) {
+  selected.value = goal.id
+  historyGoal.value = goal.id
+}
+async function openFocusDetails() {
+  if (!focusGoal.value) return
+  selectGoal(focusGoal.value)
+  await nextTick()
+  document.getElementById('notification-goal-detail')?.focus()
+}
+
 const route = useRoute()
 const router = useRouter()
 onMounted(() => watch([() => route.query.goal, ready], async () => {
   const id = route.query.goal
   if (typeof id !== 'string' || !ready.value) return
-  if (summary.value.goals.some(goal => goal.id === id)) { selected.value = id; historyGoal.value = id }
+  const goal = summary.value.goals.find(item => item.id === id)
+  if (goal) selectGoal(goal)
   const query = { ...route.query }; delete query.goal
   await router.replace({ query })
   await nextTick()
   document.getElementById('notification-goal-detail')?.focus()
 }, { immediate: true, flush: 'post' }))
-const visibleCount = ref(50)
 const history = computed(() => [...data.value.movements].reverse().filter(item => !historyGoal.value || item.goalId === historyGoal.value))
-watch(historyGoal, () => { visibleCount.value = 50 })
+const { page: historyPage, pageCount: historyPageCount, currentPage: currentHistoryPage, pageItems: pagedHistory } =
+  paginate(() => history.value, () => historyGoal.value)
 watch(detail, goal => { if (!goal) selected.value = '' })
 const wallets = computed(() => noteAccounts.filter(item => ['cash', 'bank', 'ewallet'].includes(item.id) && settings.value.activeAccounts.includes(item.id)))
 const editor = ref<InstanceType<typeof BaseModal> | null>(null)
-const kind = ref<'goal' | 'deposit' | 'withdraw' | 'archive' | 'restore' | 'delete'>('goal')
+const createTargetButton = ref<HTMLButtonElement | null>(null)
+const kind = ref<'goal' | 'deposit' | 'reminder-deposit' | 'withdraw' | 'archive' | 'restore' | 'delete'>('goal')
 const original = ref<SavingsGoal>()
+const reminderDrafts = ref<{ goal: SavingsGoal; amount: string }[]>([])
 const name = ref('')
 const target = ref('')
 const icon = ref('savings')
@@ -49,31 +109,84 @@ const withdrawalConfirmed = ref(false)
 let initial = ''
 let oldOverflow = ''
 let opener: HTMLElement | null = null
-const snapshot = () => JSON.stringify([name.value, target.value, icon.value, deadline.value, reminderDay.value, amount.value, account.value, description.value])
-const title = computed(() => kind.value === 'goal' ? original.value ? 'Ubah Target' : 'Buat Target' : ({ deposit: 'Tambah Tabungan', withdraw: 'Tarik Dana', archive: 'Arsipkan Target', restore: 'Aktifkan Target', delete: 'Hapus Target' })[kind.value])
-const parseMoney = (value: string) => /^\d[\d.]*$/.test(value) ? Number(value.replaceAll('.', '')) : NaN
+const snapshot = () => JSON.stringify([name.value, target.value, icon.value, deadline.value, reminderDay.value, amount.value, account.value, description.value, reminderDrafts.value.map(item => item.amount)])
+const title = computed(() => kind.value === 'goal' ? original.value ? 'Ubah Target' : 'Buat Target' : ({ deposit: 'Tambah Tabungan', 'reminder-deposit': 'Tambah Tabungan', withdraw: 'Tarik Dana', archive: 'Arsipkan Target', restore: 'Aktifkan Target', delete: 'Hapus Target' })[kind.value])
+const parseMoney = (value: string) => /^\d+$/.test(value) ? Number(value) : NaN
+const isValidAmount = (value: number) => Number.isSafeInteger(value) && value > 0 && value <= maxNoteAmount
 const amountNumber = computed(() => parseMoney(amount.value))
-const validAmount = computed(() => Number.isSafeInteger(amountNumber.value) && amountNumber.value > 0 && amountNumber.value <= maxNoteAmount)
+const validAmount = computed(() => isValidAmount(amountNumber.value))
+const invalidAmountMessage = 'Isi nominal rupiah bulat mulai Rp1.'
+watch(validAmount, valid => {
+  if (valid && formError.value === invalidAmountMessage) formError.value = ''
+})
 const available = computed(() => kind.value === 'withdraw' ? goalBalance(data.value, original.value?.id ?? '') : balances.value[account.value] ?? 0)
 const moneyError = computed(() => validAmount.value && amountNumber.value > available.value ? kind.value === 'withdraw' ? 'Dana target tidak cukup untuk penarikan ini.' : 'Saldo dompet sumber tidak cukup.' : '')
+const reminderDeposits = computed(() => reminderDrafts.value.map(({ goal, amount }) => ({ goal, amount: parseMoney(amount) })))
+const reminderTotal = computed(() => reminderDeposits.value.reduce((total, item) => total + (isValidAmount(item.amount) ? item.amount : 0), 0))
+const reminderError = computed(() => {
+  if (!wallets.value.some(wallet => wallet.id === account.value)) return 'Pilih dompet sumber yang aktif.'
+  if (reminderTotal.value > available.value) return 'Saldo dompet sumber tidak cukup untuk total setoran.'
+  return ''
+})
+const canSaveReminders = computed(() =>
+  reminderDeposits.value.length > 0 && reminderDeposits.value.every(item => isValidAmount(item.amount)) && !reminderError.value)
+const submitLabel = computed(() => {
+  if (saving.value) return 'Menyimpan...'
+  switch (kind.value) {
+    case 'goal': return 'Simpan Target'
+    case 'deposit':
+    case 'reminder-deposit': return 'Simpan Setoran'
+    case 'withdraw': return withdrawalConfirmed.value ? 'Konfirmasi Penarikan' : 'Lanjut Penarikan'
+    case 'delete': return 'Ya, Hapus Target'
+    case 'archive': return 'Ya, Arsipkan'
+    case 'restore': return 'Ya, Aktifkan'
+  }
+})
+const depositGoal = computed(() => {
+  const snapshot = original.value
+  if (kind.value !== 'deposit' || !snapshot) return
+  const current = summary.value.goals.find(goal => goal.id === snapshot.id)
+  if (!current || current.revision !== snapshot.revision || current.archived) return
+  return current
+})
+const depositPresets = computed(() => {
+  const goal = depositGoal.value
+  if (!goal) return []
+  const limit = goal.remaining > 0 ? Math.min(goal.remaining, available.value) : available.value
+  const options = [25_000, 50_000, 100_000].filter(option => option <= limit)
+  if (!options.length && Number.isSafeInteger(limit) && limit > 0) options.push(limit)
+  return options
+})
+const depositPreview = computed(() => {
+  const goal = depositGoal.value
+  if (!goal || !validAmount.value || moneyError.value) return
+  const balance = goal.balance + amountNumber.value
+  const remaining = Math.max(0, goal.target - balance)
+  const progress = Math.min(100, Math.floor(balance / goal.target * 100))
+  return { progress, remaining }
+})
 const deleteBlocked = computed(() => kind.value === 'delete' && original.value && goalBalance(data.value, original.value.id) > 0)
 watch([amount, account, description], () => { withdrawalConfirmed.value = false })
-function dateLabel(date: string) { return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(date + 'T12:00:00')) }
+function dateLabel(date: string) { return new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(date + 'T12:00:00')) }
 function close() {
   if (!editor.value?.open) return
   editor.value.close(); document.body.style.overflow = oldOverflow
-  opener?.focus({ preventScroll: true })
+  const focus = opener?.isConnected ? opener : createTargetButton.value
+  focus?.focus({ preventScroll: true })
 }
 function requestClose() {
   if (saving.value) return
   if (snapshot() !== initial) discard.value = true
   else close()
 }
-async function open(next: typeof kind.value, goal?: SavingsGoal) {
+async function open(next: typeof kind.value, goal?: SavingsGoal, suggestion?: Pick<GoalDraft, 'name' | 'icon'>, drafts: typeof reminderDrafts.value = []) {
   kind.value = next; original.value = goal ? { ...goal } : undefined
-  name.value = goal?.name ?? ''; target.value = goal ? String(goal.target) : ''; icon.value = goal?.icon ?? 'savings'
+  reminderDrafts.value = drafts
+  name.value = goal?.name ?? suggestion?.name ?? ''
+  target.value = goal ? String(goal.target) : ''
+  icon.value = goal?.icon ?? suggestion?.icon ?? 'savings'
   deadline.value = goal?.deadline ?? ''; reminderDay.value = goal?.reminderDay ?? 0
-  amount.value = ''; account.value = 'cash'; description.value = ''
+  amount.value = ''; account.value = wallets.value.some(wallet => wallet.id === 'cash') ? 'cash' : wallets.value[0]?.id ?? ''; description.value = ''
   formError.value = ''; discard.value = false; withdrawalConfirmed.value = false; initial = snapshot()
   opener = document.activeElement as HTMLElement
   oldOverflow = document.body.style.overflow
@@ -82,17 +195,28 @@ async function open(next: typeof kind.value, goal?: SavingsGoal) {
   editor.value?.showModal()
   editor.value?.querySelector<HTMLInputElement>('input')?.focus()
 }
-async function submit() {
+function openReminderDeposit(goals: typeof reminders.value) {
+  const drafts = goals.map(goal => ({ goal: { ...goal }, amount: goal.monthly === null ? '' : String(goal.monthly) }))
+  return open('reminder-deposit', undefined, undefined, drafts)
+}
+async function submit(event: Event) {
+  const form = event.currentTarget as HTMLFormElement
   if (saving.value || !ready.value || moneyError.value || deleteBlocked.value) return
+  if (kind.value === 'reminder-deposit' && !canSaveReminders.value) return
   formError.value = ''
-  if ((kind.value === 'deposit' || kind.value === 'withdraw') && !validAmount.value) { formError.value = 'Isi nominal rupiah bulat mulai Rp1.'; return }
+  if ((kind.value === 'deposit' || kind.value === 'withdraw') && !validAmount.value) { formError.value = invalidAmountMessage; return }
+  if (!reportRupiahValidity(form)) return
   if (kind.value === 'withdraw' && !withdrawalConfirmed.value) { withdrawalConfirmed.value = true; return }
   saving.value = true
   try {
     if (kind.value === 'goal') {
       const draft: GoalDraft = { name: name.value, target: parseMoney(target.value), icon: icon.value, deadline: deadline.value, reminderDay: reminderDay.value }
       await save(draft, original.value)
+      if (!original.value) filter.value = 'active'
       notice.value = original.value ? 'Target berhasil diperbarui.' : 'Target berhasil dibuat.'
+    } else if (kind.value === 'reminder-deposit') {
+      await depositForGoals(reminderDeposits.value, account.value)
+      notice.value = 'Tabungan berhasil ditambahkan untuk ' + reminderDeposits.value.length + ' tujuan.'
     } else if (kind.value === 'deposit' || kind.value === 'withdraw') {
       await transfer(original.value!, { direction: kind.value, amount: amountNumber.value, account: account.value, description: description.value })
       notice.value = kind.value === 'deposit' ? 'Tabungan berhasil ditambahkan.' : 'Dana berhasil dikembalikan ke dompet.'
@@ -109,75 +233,207 @@ onBeforeUnmount(close)
 
 <template>
   <section class="savings-page">
-    <header class="savings-heading"><div><p class="eyebrow">Sedikit demi sedikit, jadi berarti</p><h2>Tabungan</h2><p>Wujudkan tujuanmu dengan dana yang disisihkan.</p></div><button class="primary" :disabled="!ready" @click="open('goal')"><span class="material-symbols-outlined" aria-hidden="true">add</span>Buat Target</button></header>
-    <p v-if="notice" class="success" role="status">{{ notice }}</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-else-if="!ready" role="status">Memuat tabungan...</p>
-    <template v-else>
-      <div class="savings-summary" aria-label="Ringkasan tabungan">
-        <article><span>Total dana tabungan</span><strong>{{ formatRupiah(summary.total) }}</strong><small>Termasuk target yang diarsipkan</small></article>
-        <article><span>Target aktif</span><strong>{{ summary.active }}</strong><small>Masih dalam perjalanan</small></article>
-        <article><span>Target tercapai</span><strong>{{ summary.completed }}</strong><small>Setiap langkah patut dirayakan</small></article>
+    <header class="savings-heading">
+      <div class="savings-heading__eyebrow-row"><p class="eyebrow">{{ t("Sedikit demi sedikit, jadi berarti") }}</p><div class="savings-heading__date"><slot name="date" /></div></div>
+      <div class="savings-heading__main">
+        <div class="savings-heading__intro"><h2>{{ t("Tabungan") }}</h2><p>{{ t("Wujudkan tujuanmu dengan dana yang disisihkan.") }}</p></div>
+        <aside class="savings-transfer-note" role="note" :aria-label="t('Informasi setoran dan penarikan')">
+          <span class="material-symbols-outlined" aria-hidden="true">info</span>
+          <p><strong>{{ t("Setoran dan penarikan merupakan transfer internal.") }}</strong> {{ t("Total uang tetap sama dan tidak dihitung sebagai pemasukan atau pengeluaran.") }}</p>
+        </aside>
+        <button ref="createTargetButton" class="primary" :disabled="!ready" @click="open('goal')"><span class="material-symbols-outlined" aria-hidden="true">add</span>{{ t("Buat Target") }}</button>
       </div>
-      <aside v-if="reminders.length" class="reminders" aria-label="Pengingat menabung"><h3>Waktunya menabung</h3><div v-for="goal in reminders" :key="goal.id"><p>{{ goal.name }}<small>{{ goal.monthly !== null ? formatRupiah(goal.monthly) + ' perkiraan per bulan' : 'Sisihkan sesuai kemampuanmu bulan ini.' }}</small></p><button class="secondary" @click="open('deposit', goal)">Tambah tabungan untuk {{ goal.name }}</button></div></aside>
+    </header>
+    <p v-if="notice" class="success" role="status">{{ t(notice) }}</p>
+    <p v-if="error" class="error" role="alert">{{ t(error) }}</p>
+    <p v-else-if="!ready" role="status">{{ t("Memuat tabungan...") }}</p>
+    <template v-else>
+      <div class="savings-summary" :aria-label="t('Ringkasan tabungan')">
+        <article>
+          <div class="savings-summary-label"><i class="material-symbols-outlined" aria-hidden="true">savings</i><span>{{ t("Total dana tabungan") }}</span></div>
+          <strong>{{ formatRupiah(summary.total) }}</strong>
+          <small>{{ t("Termasuk target yang diarsipkan") }}</small>
+        </article>
+        <article>
+          <div class="savings-summary-label"><i class="material-symbols-outlined" aria-hidden="true">flag</i><span>{{ t("Target aktif") }}</span></div>
+          <strong>{{ summary.active }}</strong>
+          <small>{{ t("Masih dalam perjalanan") }}</small>
+        </article>
+        <article>
+          <div class="savings-summary-label"><i class="material-symbols-outlined" aria-hidden="true">verified</i><span>{{ t("Target tercapai") }}</span></div>
+          <strong>{{ summary.completed }}</strong>
+          <small>{{ t("Setiap langkah patut dirayakan") }}</small>
+        </article>
+      </div>
+      <SavingsFocusBanner
+        v-if="!detail"
+        :goal="focusGoal"
+        @create="suggestion => open('goal', undefined, suggestion)"
+        @deposit="focusGoal && open('deposit', focusGoal)"
+        @details="openFocusDetails"
+      />
+      <SavingsReminderPanel
+        v-if="activeReminderGoals.length"
+        :goals="reminders"
+        :active-goals="activeReminderGoals"
+        :enabled="settings.reminders.savings"
+        @deposit="openReminderDeposit"
+      />
       <template v-if="detail">
-        <button class="text-button" @click="selected = ''">← Semua target</button>
+        <button class="back-to-targets" type="button" @click="selected = ''"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>{{ t("Semua target") }}</button>
         <article id="notification-goal-detail" class="goal-detail" tabindex="-1">
-          <div class="goal-title"><span class="goal-icon material-symbols-outlined" aria-hidden="true">{{ detail.icon }}</span><div><h3>{{ detail.name }}</h3><p>{{ detail.archived ? 'Diarsipkan' : detail.complete ? 'Target tercapai!' : detail.overdue ? 'Tenggat terlewati' : 'Sedang ditabung' }}</p></div></div>
-          <strong class="large-amount">{{ formatRupiah(detail.balance) }}</strong><p class="muted">dari target {{ formatRupiah(detail.target) }}</p>
-          <progress :value="detail.progress" max="100" :aria-label="'Progres ' + detail.name">{{ detail.progress }}%</progress>
-          <p>{{ detail.progress }}% · Sisa {{ formatRupiah(detail.remaining) }}</p>
-          <p class="muted">{{ detail.deadline ? 'Tenggat ' + dateLabel(detail.deadline) : 'Tanpa tenggat waktu' }}</p>
-          <p v-if="detail.monthly !== null && !detail.complete" class="estimate">{{ detail.overdue ? 'Tenggat terlewati. Sisa yang perlu disisihkan:' : 'Perkiraan setoran per bulan:' }} <strong>{{ formatRupiah(detail.monthly) }}</strong></p>
-          <p class="muted">{{ detail.reminderDay ? 'Pengingat setiap tanggal ' + detail.reminderDay + ' saat aplikasi dibuka.' : 'Pengingat belum diaktifkan.' }}</p>
+          <div class="goal-title"><span class="goal-icon material-symbols-outlined" aria-hidden="true">{{ detail.icon }}</span><div><h3>{{ detail.name }}</h3><p>{{ detail.archived ? t('Diarsipkan') : detail.complete ? t('Target tercapai!') : detail.overdue ? t('Tenggat terlewati') : t('Sedang ditabung') }}</p></div></div>
+          <strong class="large-amount">{{ formatRupiah(detail.balance) }}</strong><p class="muted">{{ t("dari target") }} {{ formatRupiah(detail.target) }}</p>
+          <progress :value="detail.progress" max="100" :aria-label="t('Progres ') + detail.name">{{ detail.progress }}%</progress>
+          <p>{{ detail.progress }}{{ t("% · Sisa") }} {{ formatRupiah(detail.remaining) }}</p>
+          <p class="muted">{{ detail.deadline ? t('Tenggat ') + dateLabel(detail.deadline) : t('Tanpa tenggat waktu') }}</p>
+          <p v-if="detail.monthly !== null && !detail.complete" class="estimate">{{ detail.overdue ? t('Tenggat terlewati. Sisa yang perlu disisihkan:') : t('Perkiraan setoran per bulan:') }} <strong>{{ formatRupiah(detail.monthly) }}</strong></p>
+          <p class="muted">{{ detail.reminderDay ? t('Pengingat setiap tanggal ') + detail.reminderDay + t(' saat aplikasi dibuka.') : t('Pengingat belum diaktifkan.') }}</p>
           <div class="actions">
-            <template v-if="!detail.archived"><button class="primary" @click="open('deposit', detail)">Tambah Tabungan</button><button class="secondary" :disabled="detail.balance === 0" @click="open('withdraw', detail)">Tarik Dana</button><button class="secondary" @click="open('goal', detail)">Ubah Target</button><button v-if="detail.complete" class="secondary" @click="open('archive', detail)">Arsipkan Target</button></template>
-            <button v-else class="primary" @click="open('restore', detail)">Aktifkan Target</button>
-            <button class="danger-button" @click="open('delete', detail)">Hapus Target</button>
+            <template v-if="!detail.archived"><button class="primary" @click="open('deposit', detail)">{{ t("Tambah Tabungan") }}</button><button class="secondary" :disabled="detail.balance === 0" @click="open('withdraw', detail)">{{ t("Tarik Dana") }}</button><button class="secondary" @click="open('goal', detail)">{{ t("Ubah Target") }}</button><button v-if="detail.complete" class="secondary" @click="open('archive', detail)">{{ t("Arsipkan Target") }}</button></template>
+            <button v-else class="primary" @click="open('restore', detail)">{{ t("Aktifkan Target") }}</button>
+            <button class="danger-button" @click="open('delete', detail)">{{ t("Hapus Target") }}</button>
           </div>
         </article>
       </template>
       <template v-else>
-        <div class="target-filters" role="group" aria-label="Status target"><button v-for="item in [{ id: 'active', label: 'Aktif' }, { id: 'completed', label: 'Tercapai' }, { id: 'archived', label: 'Arsip' }]" :key="item.id" :aria-pressed="filter === item.id" @click="filter = item.id">{{ item.label }}</button></div>
-        <div v-if="visible.length" class="target-grid"><button v-for="goal in visible" :key="goal.id" class="target-card" :aria-label="'Lihat target ' + goal.name" @click="selected = goal.id; historyGoal = goal.id">
-          <div class="goal-title"><span class="goal-icon material-symbols-outlined" aria-hidden="true">{{ goal.icon }}</span><span class="badge">{{ goal.archived ? 'Arsip' : goal.complete ? 'Tercapai' : goal.overdue ? 'Tenggat terlewati' : 'Dalam proses' }}</span></div>
-          <h3>{{ goal.name }}</h3><strong>{{ formatRupiah(goal.balance) }}</strong><p>dari {{ formatRupiah(goal.target) }}</p>
-          <progress :value="goal.progress" max="100" :aria-label="'Progres ' + goal.name">{{ goal.progress }}%</progress><p>{{ goal.progress }}% · Sisa {{ formatRupiah(goal.remaining) }}</p>
-          <small v-if="goal.deadline">{{ dateLabel(goal.deadline) }}<span v-if="goal.monthly !== null && !goal.complete"> · {{ formatRupiah(goal.monthly) }}/bulan</span></small>
-        </button></div>
-        <div v-else class="savings-empty"><span class="material-symbols-outlined" aria-hidden="true">savings</span><h3>{{ filter === 'active' ? 'Mulai dari satu tujuan' : 'Belum ada target di sini' }}</h3><p>Buat target, lalu sisihkan dana dari dompetmu.</p><button class="primary" @click="open('goal')">Buat target pertama</button></div>
+        <div class="target-filters" role="group" :aria-label="t('Status target')">
+          <button
+            v-for="item in targetTabs" :key="item.id" type="button"
+            :aria-pressed="filter === item.id" @click="filter = item.id"
+          >
+            {{ t(item.label) }} <span class="target-count">{{ targetGroups[item.id].length }}</span>
+          </button>
+        </div>
+        <p v-if="filter === 'completed'" class="target-tab-description" role="note">
+          {{ t("Target otomatis masuk ke Tercapai saat dana terkumpul mencapai 100% atau lebih. Buka detail target untuk mengarsipkannya.") }}
+        </p>
+        <p v-else-if="filter === 'archived'" class="target-tab-description" role="note">
+          {{ t("Target yang sudah tercapai dan kamu arsipkan tersimpan di sini. Dana dan riwayat tetap tersimpan. Buka detail target untuk mengaktifkannya kembali.") }}
+        </p>
+        <div v-if="visible.length" class="target-grid">
+          <button v-for="goal in pagedTargets" :key="goal.id" class="target-card" type="button" :aria-label="t('Lihat target ') + goal.name" @click="selectGoal(goal)">
+            <span class="goal-title">
+              <span class="goal-icon material-symbols-outlined" aria-hidden="true">{{ goal.icon }}</span>
+              <span class="badge" :class="{ 'badge--overdue': goal.overdue && !goal.archived }">{{ goal.archived ? t('Arsip') : goal.complete ? t('Tercapai') : goal.overdue ? t('Tenggat terlewati') : t('Dalam proses') }}</span>
+            </span>
+            <strong class="target-name">{{ goal.name }}</strong>
+            <strong class="target-amount">{{ formatRupiah(goal.balance) }}</strong>
+            <span class="target-caption">{{ t("dari") }} {{ formatRupiah(goal.target) }}</span>
+            <progress :value="goal.progress" max="100" :aria-label="t('Progres ') + goal.name">{{ goal.progress }}%</progress>
+            <span class="target-progress"><strong>{{ goal.progress }}%</strong><span>{{ t("Sisa") }} {{ formatRupiah(goal.remaining) }}</span></span>
+            <span class="target-footer">
+              <span v-if="goal.deadline" class="target-deadline">
+                <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>{{ dateLabel(goal.deadline) }}
+              </span>
+              <span v-else>{{ t("Tanpa tenggat") }}</span>
+              <strong v-if="goal.monthly !== null && !goal.complete">{{ formatRupiah(goal.monthly) }}{{ t("/bulan") }}</strong>
+            </span>
+          </button>
+        </div>
+        <div v-else class="savings-empty">
+          <span class="material-symbols-outlined" aria-hidden="true">savings</span>
+          <h3>{{ filter === 'active' ? t('Belum ada target aktif') : t('Belum ada target di sini') }}</h3>
+          <template v-if="filter === 'active'">
+            <p>{{ t("Buat target, lalu sisihkan dana dari dompetmu.") }}</p>
+            <button class="primary" type="button" @click="open('goal')">{{ t("Buat target baru") }}</button>
+          </template>
+        </div>
+        <NumberedPagination
+          v-if="visible.length"
+          :page="currentTargetPage"
+          :page-count="targetPageCount"
+          :page-size="pageSize"
+          :total="visible.length"
+          :item-label="t('target')"
+          navigation-label="Halaman target tabungan"
+          @change="targetPage = $event"
+        />
       </template>
-      <section class="savings-history"><div class="history-heading"><h3>Riwayat tabungan</h3><label>Riwayat target<select v-model="historyGoal"><option value="">Semua target</option><option v-for="goal in data.goals" :key="goal.id" :value="goal.id">{{ goal.name }}{{ goal.deleted ? ' (dihapus)' : '' }}</option></select></label></div>
-        <p v-if="!history.length" class="muted">Belum ada setoran atau penarikan.</p>
-        <ul v-else><li v-for="item in history.slice(0, visibleCount)" :key="item.id"><div><strong>{{ item.direction === 'deposit' ? 'Setoran' : 'Penarikan' }} · {{ data.goals.find(goal => goal.id === item.goalId)?.name }}</strong><p>{{ dateLabel(item.date) }} · {{ item.direction === 'deposit' ? 'Dari' : 'Ke' }} {{ noteAccounts.find(wallet => wallet.id === item.account)?.label }}</p><p v-if="item.description">{{ item.description }}</p></div><strong :class="item.direction">{{ item.direction === 'deposit' ? '+' : '−' }}{{ formatRupiah(item.amount) }}</strong></li></ul>
-        <button v-if="history.length > visibleCount" class="secondary" @click="visibleCount += 50">Muat lebih banyak</button>
+      <section class="savings-history">
+        <div class="history-heading">
+          <h3>{{ t("Riwayat tabungan") }}</h3>
+          <select v-model="historyGoal" :aria-label="t('Riwayat target')">
+            <option value="">{{ t("Semua target") }}</option>
+            <option v-for="goal in data.goals" :key="goal.id" :value="goal.id">{{ goal.name }}{{ goal.deleted ? t(' (dihapus)') : '' }}</option>
+          </select>
+        </div>
+        <div v-if="!history.length" class="savings-history-empty">
+          <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
+          <p>{{ t("Belum ada setoran atau penarikan.") }}</p>
+        </div>
+        <ul v-else><li v-for="item in pagedHistory" :key="item.id"><div><strong>{{ item.direction === 'deposit' ? t('Setoran') : t('Penarikan') }} · {{ data.goals.find(goal => goal.id === item.goalId)?.name }}</strong><p>{{ dateLabel(item.date) }} · {{ item.direction === 'deposit' ? t('Dari') : t('Ke') }} {{ t(noteAccounts.find(wallet => wallet.id === item.account)?.label) }}</p><p v-if="item.description">{{ item.description }}</p></div><strong :class="item.direction">{{ item.direction === 'deposit' ? '+' : '−' }}{{ formatRupiah(item.amount) }}</strong></li></ul>
+        <NumberedPagination
+          v-if="history.length"
+          :page="currentHistoryPage"
+          :page-count="historyPageCount"
+          :page-size="pageSize"
+          :total="history.length"
+          navigation-label="Halaman riwayat tabungan"
+          @change="historyPage = $event"
+        />
       </section>
-      <p class="footnote">Setoran dan penarikan merupakan transfer internal: total uang tetap sama, tanpa menambah pemasukan atau pengeluaran.</p>
     </template>
-    <BaseModal ref="editor" class="savings-editor" :aria-label="title">
-      <header><h2>{{ title }}</h2><button type="button" class="close-button" aria-label="Tutup form tabungan" :disabled="saving" @click="requestClose">×</button></header>
+    <BaseModal ref="editor" class="savings-editor" :aria-label="t(title)">
+      <header><h2>{{ t(title) }}</h2><button type="button" class="close-button" :aria-label="t('Tutup form tabungan')" :disabled="saving" @click="requestClose">×</button></header>
       <form novalidate :aria-busy="saving" @submit.prevent="submit">
         <template v-if="kind === 'goal'">
-          <label>Nama target<input v-model="name" maxlength="60" placeholder="Contoh: Dana Darurat" autocomplete="off" required></label>
-          <label>Nominal target (Rp)<input v-model="target" inputmode="numeric" maxlength="20" placeholder="Contoh: 1000000" required></label>
-          <label>Ikon target<select v-model="icon"><option v-for="item in savingsIcons" :key="item" :value="item">{{ ({ savings: 'Tabungan', shield: 'Dana darurat', home: 'Rumah', school: 'Pendidikan', flight: 'Liburan', laptop: 'Perangkat', favorite: 'Kesehatan', directions_car: 'Kendaraan' })[item] }}</option></select></label>
-          <label>Tenggat (opsional)<input v-model="deadline" type="date" :min="original?.deadline && original.deadline < today ? original.deadline : today" max="9999-12-31"></label>
-          <label>Pengingat bulanan<select v-model.number="reminderDay"><option :value="0">Tidak diaktifkan</option><option v-for="day in 31" :key="day" :value="day">Tanggal {{ day }}</option></select></label>
-          <p class="muted">Pengingat muncul di aplikasi mulai tanggal pilihan sampai ada setoran bulan tersebut. Tanggal 29–31 mengikuti hari terakhir pada bulan yang lebih pendek.</p>
+          <label>{{ t("Nama target") }}<input v-model="name" maxlength="60" :placeholder="t('Contoh: Dana Darurat')" autocomplete="off" required></label>
+          <label>{{ t("Nominal target (Rp)") }}<RupiahInput v-model="target" :aria-label="t('Nominal target (Rp)')" :min-amount="1" :placeholder="t('Contoh: 1000000')" required /></label>
+          <label>{{ t("Ikon target") }}<select v-model="icon"><option v-for="item in savingsIcons" :key="item" :value="item">{{ ({ savings: t('Tabungan'), shield: t('Dana darurat'), home: t('Rumah'), school: t('Pendidikan'), flight: t('Liburan'), laptop: t('Perangkat'), favorite: t('Kesehatan'), directions_car: t('Kendaraan') })[item] }}</option></select></label>
+          <label>{{ t("Tenggat (opsional)") }}<input v-model="deadline" type="date" :min="original?.deadline && original.deadline < today ? original.deadline : today" max="9999-12-31"></label>
+          <label>{{ t("Pengingat bulanan") }}<select v-model.number="reminderDay"><option :value="0">{{ t("Tidak diaktifkan") }}</option><option v-for="day in 31" :key="day" :value="day">{{ t("Tanggal") }} {{ day }}</option></select></label>
+          <p class="muted">{{ t("Pengingat muncul di aplikasi mulai tanggal pilihan sampai ada setoran bulan tersebut. Tanggal 29–31 mengikuti hari terakhir pada bulan yang lebih pendek.") }}</p>
+        </template>
+        <template v-else-if="kind === 'reminder-deposit'">
+          <label>{{ t("Sumber dana") }}<select v-model="account" :disabled="saving">
+            <option v-for="wallet in wallets" :key="wallet.id" :value="wallet.id">{{ t(wallet.label) }} · {{ formatRupiah(balances[wallet.id] ?? 0) }}</option>
+          </select></label>
+          <fieldset class="reminder-deposit-fields" :disabled="saving">
+            <legend>{{ t("Nominal setoran (Rp)") }}</legend>
+            <label v-for="item in reminderDrafts" :key="item.goal.id">
+              {{ item.goal.name }}
+              <RupiahInput v-model="item.amount" :aria-label="item.goal.name" :min-amount="1" required />
+            </label>
+          </fieldset>
+          <p role="status">{{ t("Total setoran") }} <strong>{{ formatRupiah(reminderTotal) }}</strong></p>
+          <p v-if="reminderError" class="error" role="alert">{{ t(reminderError) }}</p>
         </template>
         <template v-else-if="kind === 'deposit' || kind === 'withdraw'">
-          <p class="transfer-target">{{ original?.name }}</p><p class="muted">Tanggal transaksi: {{ dateLabel(today) }}</p>
-          <label>{{ kind === 'deposit' ? 'Sumber dana' : 'Dompet tujuan' }}<select v-model="account"><option v-for="wallet in wallets" :key="wallet.id" :value="wallet.id">{{ wallet.label }} · {{ formatRupiah(balances[wallet.id] ?? 0) }}</option></select></label>
-          <label>Nominal transfer (Rp)<input v-model="amount" inputmode="numeric" maxlength="20" required :aria-invalid="!!moneyError" :aria-describedby="moneyError ? 'savings-money-error' : 'savings-available'"></label>
-          <p id="savings-available" class="muted">{{ kind === 'deposit' ? 'Saldo sumber' : 'Dana target' }} tersedia: {{ formatRupiah(available) }}</p>
-          <label>Keterangan (opsional)<input v-model="description" maxlength="120"></label>
-          <p v-if="withdrawalConfirmed" class="confirmation" role="status">Tarik {{ formatRupiah(amountNumber) }} dari {{ original?.name }} ke {{ noteAccounts.find(wallet => wallet.id === account)?.label }}?</p>
+          <p class="transfer-target">{{ original?.name }}</p><p class="muted">{{ t("Tanggal transaksi:") }} {{ dateLabel(today) }}</p>
+          <label>{{ kind === 'deposit' ? t('Sumber dana') : t('Dompet tujuan') }}<select v-model="account"><option v-for="wallet in wallets" :key="wallet.id" :value="wallet.id">{{ t(wallet.label) }} · {{ formatRupiah(balances[wallet.id] ?? 0) }}</option></select></label>
+          <div v-if="depositPresets.length" class="deposit-presets" role="group" :aria-label="t('Pilihan nominal setoran')">
+            <button
+              v-for="preset in depositPresets" :key="preset" class="secondary" type="button"
+              :aria-pressed="amountNumber === preset" :disabled="saving" @click="amount = String(preset)"
+            >{{ formatRupiah(preset) }}</button>
+          </div>
+          <label>
+            {{ t("Nominal transfer (Rp)") }}
+            <RupiahInput v-model="amount" :aria-label="t('Nominal transfer (Rp)')" :min-amount="1" required :aria-invalid="!!moneyError" :aria-describedby="moneyError ? 'savings-money-error' : kind === 'withdraw' ? 'savings-available' : depositPreview ? 'savings-deposit-preview' : undefined" />
+          </label>
+          <p v-if="kind === 'withdraw'" id="savings-available" class="muted">{{ t("Dana target tersedia:") }} {{ formatRupiah(available) }}</p>
+          <div class="deposit-preview" :class="{ 'deposit-preview--visible': depositPreview }" aria-live="polite" id="savings-deposit-preview">
+            <template v-if="depositPreview">
+              {{ t("Progres setelah setoran") }} <strong>{{ depositPreview.progress }}%</strong>.
+              {{ depositPreview.remaining ? t('Sisa ') + formatRupiah(depositPreview.remaining) + t(' menuju target.') : t('Dana target akan terkumpul.') }}
+            </template>
+          </div>
+          <label>{{ t("Keterangan (opsional)") }}<input v-model="description" maxlength="120"></label>
+          <p v-if="withdrawalConfirmed" class="confirmation" role="status">{{ t("Tarik") }} {{ formatRupiah(amountNumber) }} {{ t("dari") }} {{ original?.name }} {{ t("ke") }} {{ t(noteAccounts.find(wallet => wallet.id === account)?.label) }}?</p>
         </template>
-        <template v-else><p class="confirmation">{{ kind === 'archive' ? 'Arsipkan target yang sudah tercapai? Dana tetap disisihkan dan riwayat tetap tersimpan.' : kind === 'restore' ? 'Aktifkan kembali target ini agar dapat menambah atau menarik dana?' : 'Hapus target ini? Riwayat setoran dan penarikan tetap disimpan.' }}</p><strong>{{ original?.name }}</strong><p v-if="deleteBlocked" class="error" role="alert">Tarik seluruh dana ke dompet terlebih dahulu sebelum menghapus target.</p></template>
-        <p v-if="moneyError && (kind === 'deposit' || kind === 'withdraw')" id="savings-money-error" class="error" role="alert">{{ moneyError }}</p>
-        <p v-if="formError" class="error" role="alert">{{ formError }}</p>
-        <div v-if="discard" class="confirmation" role="alert"><p>Isian belum disimpan. Tutup dan buang isian?</p><div class="actions"><button type="button" class="secondary" @click="discard = false">Lanjut mengisi</button><button type="button" class="danger-button" @click="close">Buang isian</button></div></div>
-        <footer v-else><button type="button" class="secondary" :disabled="saving" @click="requestClose">Batal</button><button class="primary" :disabled="saving || !ready || !!moneyError || !!deleteBlocked" type="submit">{{ saving ? 'Menyimpan...' : kind === 'goal' ? 'Simpan Target' : kind === 'deposit' ? 'Simpan Setoran' : kind === 'withdraw' ? withdrawalConfirmed ? 'Konfirmasi Penarikan' : 'Lanjut Penarikan' : kind === 'delete' ? 'Ya, Hapus Target' : kind === 'archive' ? 'Ya, Arsipkan' : 'Ya, Aktifkan' }}</button></footer>
+        <template v-else>
+          <p class="confirmation">{{ kind === 'archive' ? t('Arsipkan target yang sudah tercapai? Dana tetap disisihkan dan riwayat tetap tersimpan.') : kind === 'restore' ? t('Aktifkan kembali target ini agar dapat menambah atau menarik dana?') : t('Hapus target ini? Riwayat setoran dan penarikan tetap disimpan.') }}</p>
+          <div v-if="kind === 'delete'" class="delete-target-summary">
+            <strong>{{ original?.name }}</strong>
+            <p v-if="deleteBlocked" class="error" role="alert">{{ t("Tarik seluruh dana ke dompet terlebih dahulu sebelum menghapus target.") }}</p>
+          </div>
+          <strong v-else>{{ original?.name }}</strong>
+        </template>
+        <p v-if="moneyError && (kind === 'deposit' || kind === 'withdraw')" id="savings-money-error" class="error" role="alert">{{ t(moneyError) }}</p>
+        <p v-if="formError" class="error" role="alert">{{ t(formError) }}</p>
+        <div v-if="discard" class="confirmation" role="alert"><p>{{ t("Isian belum disimpan. Tutup dan buang isian?") }}</p><div class="actions"><button type="button" class="secondary" @click="discard = false">{{ t("Lanjut mengisi") }}</button><button type="button" class="danger-button" @click="close">{{ t("Buang isian") }}</button></div></div>
+        <footer v-else><button type="button" class="secondary" :disabled="saving" @click="requestClose">{{ t("Batal") }}</button><button class="primary" :disabled="saving || !ready || !!moneyError || !!deleteBlocked || (kind === 'reminder-deposit' && !canSaveReminders)" type="submit">{{ t(submitLabel) }}</button></footer>
       </form>
     </BaseModal>
   </section>
@@ -188,28 +444,90 @@ onBeforeUnmount(close)
 h2,h3,p { margin: 0; } button,input,select { font: inherit; } button { cursor: pointer; } button:disabled { cursor: not-allowed; opacity: .5; }
 button:focus-visible,input:focus-visible,select:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
 .savings-heading,.history-heading,.goal-title { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-.savings-heading { margin-bottom: 1.6rem; } .savings-heading h2 { font-size: clamp(1.8rem,4vw,2.4rem); margin: .4rem 0; letter-spacing: -.04em; }
-.savings-heading p,.muted,.footnote { color: var(--muted); line-height: 1.7; font-size: .82rem; }
+.savings-heading { display: block; margin-bottom: 1.6rem; } .savings-heading h2 { font-size: clamp(1.8rem,4vw,2.4rem); margin: .4rem 0; letter-spacing: -.04em; }
+.savings-heading__eyebrow-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.savings-heading__eyebrow-row .eyebrow { white-space: nowrap; }
+.savings-heading__date { flex: 0 0 auto; }
+.savings-heading__main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "intro action" "note note"; align-items: center; gap: 1rem 1.5rem; }
+.savings-heading__intro { grid-area: intro; min-width: 0; }
+.savings-heading__main > button { grid-area: action; }
+.savings-heading p,.muted { color: var(--muted); line-height: 1.7; font-size: .82rem; }
+.savings-transfer-note { grid-area: note; display: flex; align-items: center; gap: .75rem; padding: .8rem 1rem; border: 1px solid color-mix(in srgb, var(--teal) 32%, var(--line)); border-inline-start: 3px solid var(--teal); border-radius: .8rem; background: color-mix(in srgb, var(--teal) 11%, var(--surface)); }
+.savings-transfer-note > .material-symbols-outlined { display: grid; flex: 0 0 2.25rem; height: 2.25rem; place-items: center; border-radius: .6rem; color: var(--teal); background: var(--teal-pale); font-size: 1.3rem; }
+.savings-heading .savings-transfer-note p { color: var(--ink); font-size: .86rem; line-height: 1.55; }
 .savings-heading .eyebrow { color: var(--teal); font-size: .72rem; font-weight: 800; }
 .primary,.secondary,.danger-button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; padding: .7rem 1rem; border-radius: .65rem; font-weight: 800; font-size: .8rem; }
 .primary { border: 1px solid var(--teal); background: var(--teal); color: white; }.secondary { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }.danger-button { border: 1px solid var(--line); background: transparent; color: var(--danger); }
-.text-button { border: 0; background: transparent; color: var(--teal); margin: 1rem 0; padding: .6rem 0; font-weight: 700; }
+.back-to-targets { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; margin: .5rem 0 .75rem; padding: .4rem .75rem; border: 0; border-radius: .65rem; background: transparent; color: var(--teal); font-size: .8rem; font-weight: 800; }
+.back-to-targets > .material-symbols-outlined { font-size: 1rem; }
+.back-to-targets:hover { background: var(--teal-soft); }
 .savings-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; margin-bottom: 1.5rem; }
 .savings-summary article,.goal-detail,.target-card,.savings-history { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: 1.3rem; min-width: 0; }
 .savings-summary article:first-child { background: color-mix(in srgb,var(--teal) 8%,var(--surface)); }
 .savings-summary span,.savings-summary small { display: block; color: var(--muted); font-size: .75rem; line-height: 1.6; }
+.savings-summary-label { display: flex; align-items: center; gap: .45rem; font-weight: 700; }
+.savings-summary-label > span { min-width: 0; overflow-wrap: anywhere; }
+.savings-summary-label > .material-symbols-outlined { flex: none; color: var(--teal); font-size: 1.2rem; }
 .savings-summary strong { display: block; margin: .6rem 0; font-size: clamp(1.25rem,2.5vw,1.8rem); overflow-wrap: anywhere; }
-.target-filters { display: flex; gap: .5rem; margin: 1.2rem 0; }.target-filters button { padding: .65rem 1rem; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); background: var(--surface); }.target-filters button[aria-pressed=true] { color: var(--teal); background: color-mix(in srgb,var(--teal) 10%,var(--surface)); border-color: var(--teal); }
-.target-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; }.target-card { text-align: left; color: var(--ink); }.target-card:hover { border-color: var(--teal); }.target-card h3 { margin: 1rem 0; overflow-wrap: anywhere; }.target-card strong { font-size: 1.25rem; }.target-card p,.target-card small { display: block; margin-top: .4rem; color: var(--muted); font-size: .75rem; line-height: 1.6; }
+.target-filters { display: flex; width: fit-content; max-width: 100%; flex-wrap: wrap; gap: .2rem; margin: 1.2rem 0 1rem; padding: .25rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--surface); }
+.target-filters button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.2rem; padding: .35rem clamp(.5rem, 2vw, 1rem); border: 0; border-radius: 1.25rem; color: var(--muted); background: transparent; font-size: .85rem; font-weight: 700; }
+.target-filters button:not([aria-pressed="true"]):hover { color: var(--teal); background: var(--teal-soft); }
+.savings-page .target-filters button[aria-pressed="true"] { color: white; background: linear-gradient(110deg, #6542cb, #7b55d3); }
+:global(html.theme-dark) .savings-page .target-filters button[aria-pressed="true"] { color: #180f2c; background: linear-gradient(110deg, #906fff, #a88efb); }
+.target-count { min-width: 1.35rem; padding: .04rem .3rem; border-radius: 1rem; color: var(--teal); background: var(--teal-pale); font-size: .72rem; line-height: 1.25; }
+[aria-pressed="true"] .target-count { color: inherit; background: rgb(255 255 255 / 24%); }
+.target-tab-description { margin: 0 0 1rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .75rem; color: var(--muted); background: var(--teal-soft); font-size: .85rem; line-height: 1.6; }
+.target-grid, .savings-empty { box-sizing: border-box; min-height: 18rem; }
+.target-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-content: start; gap: 1rem; }
+.savings-page .target-grid .target-card { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 1.15rem; border-radius: 1.4rem; text-align: left; color: var(--ink); }
+.savings-page .target-grid .target-card:hover { border-color: var(--teal); }
+.target-name { display: block; margin-top: .85rem; font-size: 1.1rem; line-height: 1.35; overflow-wrap: anywhere; }
+.target-amount { margin-top: .4rem; font-size: 1.55rem; line-height: 1.2; overflow-wrap: anywhere; }
+.target-caption, .target-progress, .target-footer { color: var(--muted); font-size: .82rem; line-height: 1.5; }
+.target-card progress { height: .5rem; margin: .7rem 0 .45rem; }
+.target-progress, .target-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem .55rem; }
+.target-progress { padding-bottom: .45rem; }
+.target-progress > span, .target-footer > strong { overflow-wrap: anywhere; }
+.target-progress strong, .target-footer strong { color: var(--ink); }
+.target-footer { min-height: 2.75rem; margin-top: auto; padding-top: .8rem; border-top: 1px dashed var(--line); }
+.target-deadline { display: inline-flex; align-items: center; gap: .25rem; }
+.target-deadline .material-symbols-outlined { font-size: .95rem; color: var(--teal); }
 .goal-icon { display: grid; place-items: center; background: color-mix(in srgb,var(--teal) 10%,var(--surface)); color: var(--teal); width: 2.7rem; height: 2.7rem; flex: none; border-radius: .7rem; }
-.badge { color: var(--teal); font-size: .72rem; }.goal-detail .goal-title { justify-content: flex-start; }.goal-detail h3 { overflow-wrap: anywhere; }.goal-detail p { margin-top: .6rem; line-height: 1.6; }.goal-detail .large-amount { display: block; font-size: 2rem; margin-top: 1.4rem; overflow-wrap: anywhere; }
+.badge { padding: .25rem .65rem; border-radius: 1rem; color: var(--teal); background: var(--teal-pale); font-size: .74rem; line-height: 1.3; text-align: center; }
+.badge--overdue { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
+.goal-detail .goal-title { justify-content: flex-start; }.goal-detail h3 { overflow-wrap: anywhere; }.goal-detail p { margin-top: .6rem; line-height: 1.6; }.goal-detail .large-amount { display: block; font-size: 2rem; margin-top: 1.4rem; overflow-wrap: anywhere; }
 progress { display: block; width: 100%; height: .55rem; border: 0; border-radius: 99px; overflow: hidden; margin: 1rem 0; background: var(--line); accent-color: var(--teal); }progress::-webkit-progress-bar { background: var(--line); }progress::-webkit-progress-value { background: var(--teal); }progress::-moz-progress-bar { background: var(--teal); }
-.actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }.reminders { padding: 1rem; border-radius: .8rem; margin: 1.2rem 0; background: color-mix(in srgb,var(--teal) 8%,var(--surface)); border: 1px solid var(--line); }.reminders > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; margin-top: .75rem; }.reminders small { display: block; color: var(--muted); line-height: 1.7; }.reminders h3 { font-size: .95rem; }
-.savings-empty { text-align: center; border: 1px dashed var(--line); border-radius: 1rem; padding: 2.5rem 1rem; }.savings-empty > span { font-size: 3rem; color: var(--teal); }.savings-empty p { color: var(--muted); margin: 1rem 0; }
-.savings-history { margin-top: 1.5rem; }.history-heading { flex-wrap: wrap; margin-bottom: 1rem; }.history-heading label { font-size: .75rem; color: var(--muted); }.savings-history ul { margin: 0; padding: 0; list-style: none; }.savings-history li { display: flex; justify-content: space-between; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--line); font-size: .8rem; }.savings-history li > div { min-width: 0; overflow-wrap: anywhere; }.savings-history li > strong { flex: none; }.savings-history li p { color: var(--muted); margin-top: .35rem; line-height: 1.6; }.deposit,.success { color: var(--teal); }.withdraw { color: var(--muted); }.error { color: var(--danger); line-height: 1.6; }.success { margin-bottom: 1rem; }.footnote { margin-top: 1.2rem; }.estimate { background: var(--canvas); padding: .8rem; border-radius: .6rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.goal-detail > .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); grid-auto-rows: 1fr; }
+.goal-detail > .actions > button { box-sizing: border-box; width: 100%; min-width: 0; min-height: 2.75rem; padding: .65rem .75rem; line-height: 1.4; text-align: center; }
+.reminder-deposit-fields { min-width: 0; margin: 1rem 0 0; padding: 0; border: 0; }
+.reminder-deposit-fields legend { padding: 0; font-size: .85rem; font-weight: 800; }
+.deposit-presets { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+.deposit-presets button { padding-inline: .65rem; }
+.deposit-presets button[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); background: color-mix(in srgb, var(--teal) 10%, var(--surface)); }
+.deposit-preview--visible { margin-top: .65rem; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: .6rem; color: var(--ink); background: var(--teal-soft, var(--canvas)); font-size: .82rem; line-height: 1.5; }
+.savings-page .savings-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; margin-top: 0; padding: 1rem; border: 1px dashed var(--line); border-radius: 1rem; text-align: center; }
+.savings-empty > span { font-size: 3rem; color: var(--teal); }
+.savings-empty p { color: var(--muted); }
+.savings-page .savings-history { display: flex; flex-direction: column; box-sizing: border-box; min-height: 18rem; margin-top: 1rem; padding: 1.15rem; border-radius: 1.4rem; }
+.history-heading { flex-wrap: wrap; margin-bottom: .85rem; }
+.history-heading h3 { font-size: 1.08rem; }
+.history-heading select { width: auto; min-width: min(100%, 8.75rem); max-width: min(100%, 13rem); min-height: 2.5rem; padding: .45rem .75rem; border-radius: .8rem; background: var(--canvas); font-size: .85rem; }
+.savings-history-empty { flex: 1; display: grid; min-height: 6.5rem; place-content: center; justify-items: center; gap: .45rem; padding: .6rem 0; color: var(--muted); text-align: center; font-size: .88rem; }
+.savings-history > .numbered-pagination { margin-top: auto; padding-top: .75rem; }
+.savings-history-empty .material-symbols-outlined { color: var(--teal); font-size: 2rem; }
+.savings-history ul { margin: 0; padding: 0; list-style: none; }.savings-history li { display: flex; justify-content: space-between; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--line); font-size: .8rem; }.savings-history li > div { min-width: 0; overflow-wrap: anywhere; }.savings-history li > strong { flex: none; }.savings-history li p { color: var(--muted); margin-top: .35rem; line-height: 1.6; }.deposit,.success { color: var(--teal); }.withdraw { color: var(--muted); }.error { color: var(--danger); line-height: 1.6; }.success { margin-bottom: 1rem; }
+.estimate { background: var(--canvas); padding: .8rem; border-radius: .6rem; }
+:global(html.theme-dark) .savings-page .target-filters,
+:global(html.theme-dark) .savings-page .target-grid .target-card,
+:global(html.theme-dark) .savings-page .savings-history { background: #1a1726; border-color: #38304e; }
+:global(html.theme-dark) .savings-page .target-grid .target-card:hover { border-color: var(--teal); }
 .savings-editor { overflow: auto; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); color: var(--ink); padding: 1.5rem; }.savings-editor::backdrop { background: rgb(12 24 22 / 55%); backdrop-filter: blur(4px); }.savings-editor header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }.savings-editor h2 { font-size: 1.2rem; }.close-button { border: 0; background: transparent; color: var(--muted); font-size: 1.8rem; width: 2.5rem; height: 2.5rem; }.savings-editor label { display: grid; gap: .5rem; margin-top: 1rem; font-size: .8rem; font-weight: 700; }
 input,select { width: 100%; min-height: 2.7rem; box-sizing: border-box; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); color: var(--ink); padding: .65rem .75rem; }.savings-editor p { margin-top: .75rem; }.savings-editor footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; }.confirmation { padding: .8rem; background: var(--canvas); border: 1px solid var(--line); border-radius: .6rem; line-height: 1.7; font-size: .85rem; }.transfer-target { font-weight: 800; overflow-wrap: anywhere; }
-html.theme-dark .primary { background: #006a61; border-color: #158f83; }html.theme-dark input { color-scheme: dark; }
+.delete-target-summary { margin-top: .75rem; padding: clamp(.75rem, 2vw, 1rem); border-radius: .6rem; background: var(--canvas); }
+.delete-target-summary > strong { display: block; font-size: clamp(.8125rem, 1.2vw, .875rem); line-height: 1.5; overflow-wrap: anywhere; }
+.savings-editor .delete-target-summary > .error { margin-top: .5rem; font-size: clamp(.75rem, 1.1vw, .8125rem); line-height: 1.6; overflow-wrap: anywhere; }
+html.theme-dark .primary { border-color: var(--teal); }html.theme-dark input { color-scheme: dark; }
 @media(max-width:1000px) { .target-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media(max-width:640px) { .savings-heading { align-items: flex-start; flex-direction: column; }.savings-heading > button { width: 100%; }.savings-summary,.target-grid { grid-template-columns: 1fr; }.savings-summary article { padding: 1rem; }.savings-editor { --modal-gutter: 0px; margin: auto 0 0; border-radius: 1rem 1rem 0 0; padding-bottom: max(1.5rem,env(safe-area-inset-bottom)); }.savings-history li { flex-wrap: wrap; }.savings-history li > strong { margin-left: auto; }.target-filters button { flex: 1; padding-inline: .5rem; } }
+@media(max-width:640px) { .savings-heading__eyebrow-row { gap: .35rem; }.savings-heading__eyebrow-row .eyebrow { font-size: .58rem; letter-spacing: 0; }.savings-heading__main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "note" "action"; }.savings-heading__main > button { width: 100%; }.savings-summary,.target-grid { grid-template-columns: 1fr; }.savings-summary article { padding: 1rem; }.savings-editor { --modal-gutter: 0px; margin: auto 0 0; border-radius: 1rem 1rem 0 0; padding-bottom: max(1.5rem,env(safe-area-inset-bottom)); }.savings-history li { flex-wrap: wrap; }.savings-history li > strong { margin-left: auto; }.target-filters button { flex: 1; padding-inline: .5rem; } }
 </style>

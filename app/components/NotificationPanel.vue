@@ -1,7 +1,10 @@
 <script setup lang="ts">
+
 import BaseModal from './BaseModal.vue'
 import CardPagination from './CardPagination.vue'
 import type { FinanceNotification } from '~/utils/notifications'
+const { t, locale } = useAppLanguage()
+
 
 const props = defineProps<{ items: FinanceNotification[]; read: string[]; owner: string; loading: boolean; warning: string; storageWarning: string }>()
 const emit = defineEmits<{ select: [item: FinanceNotification]; markAll: []; settings: []; refresh: [] }>()
@@ -32,7 +35,7 @@ function close() {
 }
 function select(item: FinanceNotification) { close(); emit('select', item) }
 function settings() { close(); emit('settings') }
-function dateLabel(value: string) { return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(new Date(value + 'T12:00:00')) }
+function dateLabel(value: string) { return new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short' }).format(new Date(value + 'T12:00:00')) }
 watch(() => props.owner, close)
 watch(filter, () => dialog.value?.querySelector('.notification-content')?.scrollTo(0, 0))
 onBeforeUnmount(close)
@@ -42,34 +45,33 @@ defineExpose({ open, close })
 <template>
   <BaseModal ref="dialog" class="notification-panel" aria-labelledby="notification-title" @close="close">
     <header class="notification-header">
-      <div class="notification-heading"><span class="notification-emblem material-symbols-outlined" aria-hidden="true">notifications_active</span><div><p class="eyebrow">RUANG PENGINGATMU</p><h2 id="notification-title">Notifikasi</h2></div><button class="close-button" type="button" aria-label="Tutup notifikasi" autofocus @click="close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div>
-      <p class="notification-subtitle">Hal kecil hari ini, keuangan lebih tenang esok.</p>
-      <div class="notification-toolbar"><div class="notification-tabs" role="group" aria-label="Filter notifikasi"><button type="button" :aria-pressed="filter === 'all'" @click="filter = 'all'">Semua <span>{{ items.length }}</span></button><button type="button" :aria-pressed="filter === 'unread'" @click="filter = 'unread'">Belum dibaca <span>{{ unread.length }}</span></button></div><button class="mark-all" type="button" :disabled="!unread.length" @click="emit('markAll')"><span class="material-symbols-outlined" aria-hidden="true">done_all</span>Tandai semua dibaca</button></div>
+      <div class="notification-heading"><span class="notification-emblem material-symbols-outlined" aria-hidden="true">notifications_active</span><div><p class="eyebrow">{{ t("RUANG PENGINGATMU") }}</p><h2 id="notification-title">{{ t("Notifikasi") }}</h2></div><button class="close-button" type="button" :aria-label="t('Tutup notifikasi')" autofocus @click="close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div>
+      <p class="notification-subtitle">{{ t("Hal kecil hari ini, keuangan lebih tenang esok.") }}</p>
+      <div class="notification-toolbar"><div class="notification-tabs" role="group" :aria-label="t('Filter notifikasi')"><button type="button" :aria-pressed="filter === 'all'" @click="filter = 'all'">{{ t("Semua") }} <span>{{ items.length }}</span></button><button type="button" :aria-pressed="filter === 'unread'" @click="filter = 'unread'">{{ t("Belum dibaca") }} <span>{{ unread.length }}</span></button></div><button class="mark-all" type="button" :disabled="!unread.length" @click="emit('markAll')"><span class="material-symbols-outlined" aria-hidden="true">done_all</span>{{ t("Tandai semua dibaca") }}</button></div>
     </header>
     <div class="notification-content">
-      <p v-if="loading" class="panel-status" role="status">Memperbarui pengingat…</p>
-      <div v-if="warning" class="panel-warning" role="alert"><span class="material-symbols-outlined" aria-hidden="true">cloud_off</span><div><p>{{ warning }}</p><button type="button" :disabled="loading" @click="emit('refresh')">Coba lagi</button></div></div>
-      <p v-if="storageWarning" class="panel-status" role="status">{{ storageWarning }}</p>
-      <CardPagination :items="visible" label="Notifikasi" :reset-key="owner + filter + openSequence" v-slot="{ items: entries }">
+      <p v-if="loading" class="panel-status" role="status">{{ t("Memperbarui pengingat…") }}</p>
+      <div v-if="warning" class="panel-warning" role="alert"><span class="material-symbols-outlined" aria-hidden="true">cloud_off</span><div><p>{{ t(warning) }}</p><button type="button" :disabled="loading" @click="emit('refresh')">{{ t("Coba lagi") }}</button></div></div>
+      <p v-if="storageWarning" class="panel-status" role="status">{{ t(storageWarning) }}</p>
+      <CardPagination :items="visible" :label="t('Notifikasi')" :reset-key="owner + filter + openSequence" v-slot="{ items: entries }">
         <ol v-if="entries.length" class="notification-list">
           <li v-for="item in entries" :key="item.id">
             <button type="button" class="notification-item" :class="[item.tone, { unread: !read.includes(item.readKey) }]" @click="select(item)">
               <span class="notification-icon material-symbols-outlined" aria-hidden="true">{{ item.icon }}</span>
-              <span class="notification-copy"><span class="notification-meta"><span class="notification-label">{{ item.label }}</span><time :datetime="item.date">{{ dateLabel(item.date) }}</time></span><strong>{{ item.title }}<span v-if="!read.includes(item.readKey)" class="unread-dot" role="img" aria-label="Belum dibaca"></span></strong><span class="notification-description">{{ item.description }}</span><span class="notification-action">{{ item.action }}<span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
+              <span class="notification-copy"><span class="notification-meta"><span class="notification-label">{{ t(item.label) }}</span><time :datetime="item.date">{{ dateLabel(item.date) }}</time></span><strong>{{ item.title }}<span v-if="!read.includes(item.readKey)" class="unread-dot" role="img" :aria-label="t('Belum dibaca')"></span></strong><span class="notification-description">{{ item.description }}</span><span class="notification-action">{{ t(item.action) }}<span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
             </button>
           </li>
         </ol>
-        <div v-else-if="!loading && !warning" class="notification-empty"><span class="empty-orbit"><span class="material-symbols-outlined" aria-hidden="true">{{ filter === 'unread' ? 'done_all' : 'notifications_none' }}</span></span><h3>{{ filter === 'unread' ? 'Semua sudah terbaca' : 'Belum ada pengingat aktif' }}</h3><p>{{ filter === 'unread' ? 'Kamu sudah melihat semua pengingat. Tetap lanjutkan langkah kecilmu.' : 'Pengingat tagihan, anggaran, dan targetmu akan muncul di sini saat waktunya tiba.' }}</p></div>
+        <div v-else-if="!loading && !warning" class="notification-empty"><span class="empty-orbit"><span class="material-symbols-outlined" aria-hidden="true">{{ filter === 'unread' ? 'done_all' : 'notifications_none' }}</span></span><h3>{{ filter === 'unread' ? t('Semua sudah terbaca') : t('Belum ada pengingat aktif') }}</h3><p>{{ filter === 'unread' ? t('Kamu sudah melihat semua pengingat. Tetap lanjutkan langkah kecilmu.') : t('Pengingat tagihan, anggaran, dan targetmu akan muncul di sini saat waktunya tiba.') }}</p></div>
       </CardPagination>
     </div>
-    <footer class="notification-footer"><span><span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>Pengingat saat aplikasi dibuka</span><button type="button" @click="settings"><span class="material-symbols-outlined" aria-hidden="true">tune</span>Pengaturan pengingat</button></footer>
+    <footer class="notification-footer"><span><span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>{{ t("Pengingat saat aplikasi dibuka") }}</span><button type="button" @click="settings"><span class="material-symbols-outlined" aria-hidden="true">tune</span>{{ t("Pengaturan pengingat") }}</button></footer>
   </BaseModal>
 </template>
 
 <style scoped>
 .notification-panel { --accent: var(--teal); margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--surface); color: var(--ink); box-shadow: 0 28px 90px rgb(0 0 0 / 28%); }
 .notification-panel[open] { display: flex; flex-direction: column; animation: notification-enter .18s ease-out; }
-:global(html.theme-dark) .notification-panel { --accent: #74d9cb; }
 .notification-panel::backdrop { background: rgb(9 22 19 / 55%); backdrop-filter: blur(5px); }
 .notification-panel button { font: inherit; cursor: pointer; color: inherit; }
 .notification-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

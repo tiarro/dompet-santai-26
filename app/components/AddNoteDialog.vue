@@ -1,5 +1,7 @@
 <script setup lang="ts">
+
 import BaseModal from './BaseModal.vue'
+import RupiahInput from './RupiahInput.vue'
 import CategoryCreator from './CategoryCreator.vue'
 import type { CategoryCatalog, SaveCategory } from '~/utils/categories'
 import { categoryExpenses, findExpenseBudget, type MonthlyBudget, type SaveBudget } from '~/utils/budgets'
@@ -10,6 +12,8 @@ import { prepareReceipt, receiptAccept, type ReceiptAttachment } from '~/utils/r
 import { formatRupiah } from '~/utils/currency'
 import type { SavedNote } from '~/utils/pendingNotes'
 import { getSpendableBalances, isNoteDraft, localDate, maxNoteAmount, reviseNote, noteAccounts, validNoteDate, type WalletTransfer, type MoneyNote, type NoteDraft, type NoteType } from '~/utils/notes'
+const { t, locale, categoryLabel } = useAppLanguage()
+
 
 const props = defineProps<{
   catalog: CategoryCatalog
@@ -42,6 +46,7 @@ const editing = ref<MoneyNote | null>(null)
 let initialEditDraft = ''
 const type = ref<NoteType>('expense')
 const amountText = ref('')
+const amountFormatError = ref(false)
 const category = ref('')
 const categoryCreator = ref<InstanceType<typeof CategoryCreator> | null>(null)
 const categoryDraftDirty = ref(false)
@@ -51,7 +56,7 @@ const budgetLimitText = ref('')
 const budgetSaving = ref(false)
 const budgetSaveError = ref('')
 const budgetNotice = ref('')
-const budgetLimitInput = ref<HTMLInputElement | null>(null)
+const budgetLimitInput = ref<InstanceType<typeof RupiahInput> | null>(null)
 const budgetTrigger = ref<HTMLButtonElement | null>(null)
 const account = ref('')
 const accountManuallySelected = ref(false)
@@ -108,6 +113,8 @@ const attempted = ref(false)
 const saving = ref(false)
 const saveError = ref('')
 const confirmDiscard = ref(false)
+const discardConfirmation = ref<HTMLElement | null>(null)
+const keepEditingButton = ref<HTMLButtonElement | null>(null)
 const today = ref(localDate())
 const categories = computed(() => props.catalog[type.value].filter(item => !item.archived || (editing.value?.type === type.value && editing.value.category === item.id)))
 const amount = computed(() => /^\d[\d.]*$/.test(amountText.value) ? Number(amountText.value.replaceAll('.', '')) : NaN)
@@ -131,7 +138,7 @@ const unbudgeted = computed(() => type.value === 'expense' && props.budgetsReady
   && validNoteDate(date.value) && date.value <= today.value && !matchingBudget.value)
 watch(unbudgeted, value => { if (!value && !budgetSaving.value) resetBudgetCreator() })
 const budgetMonthLabel = computed(() => validNoteDate(date.value)
-  ? new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date(date.value.slice(0, 7) + '-01T12:00:00')) : '')
+  ? new Intl.DateTimeFormat(locale.value, { month: 'long', year: 'numeric' }).format(new Date(date.value.slice(0, 7) + '-01T12:00:00')) : '')
 function resetBudgetCreator() {
   budgetCreating.value = false
   budgetLimitText.value = ''
@@ -160,12 +167,13 @@ async function reloadBudgetData() {
 async function createBudget() {
   if (!props.saveBudget || !props.budgetsReady || !online.value || saving.value || budgetSaving.value || !unbudgeted.value) return
   budgetSaveError.value = ''
-  const limit = /^\d[\d.]*$/.test(budgetLimitText.value) ? Number(budgetLimitText.value.replaceAll('.', '')) : NaN
+  const limit = /^\d+$/.test(budgetLimitText.value) ? Number(budgetLimitText.value) : NaN
   if (!Number.isSafeInteger(limit) || limit <= 0 || limit > maxNoteAmount) {
     budgetSaveError.value = 'Isi batas Rp1 sampai Rp999.999.999.999, tanpa desimal.'
     budgetLimitInput.value?.focus()
     return
   }
+  if (!budgetLimitInput.value?.reportValidity()) return
   budgetSaving.value = true
   try {
     await props.saveBudget({ category: category.value, month: date.value.slice(0, 7), limit }, 'create')
@@ -203,7 +211,7 @@ const balanceBeforeDraft = computed(() => (selectedAccount.value?.balance ?? 0) 
     ? (editing.value.type === 'expense' ? editing.value.amount : -editing.value.amount) : 0
 ))
 const remainingBalance = computed(() => balanceBeforeDraft.value + (type.value === 'income' ? amount.value : -amount.value))
-const amountError = computed(() => attempted.value && (!Number.isSafeInteger(amount.value) || amount.value <= 0 || amount.value > maxNoteAmount))
+const amountError = computed(() => amountFormatError.value || (attempted.value && (!Number.isSafeInteger(amount.value) || amount.value <= 0 || amount.value > maxNoteAmount)))
 const categoryError = computed(() => attempted.value && !categories.value.some(item => item.id === category.value))
 const dateError = computed(() => attempted.value && (!validNoteDate(date.value) || date.value > today.value))
 function currentDraft(): NoteDraft {
@@ -219,36 +227,16 @@ const revisionError = computed(() => {
 })
 const dirty = computed(() => !!budgetLimitText.value || (editing.value
   ? categoryDraftDirty.value || receiptBusy.value || draftSnapshot() !== initialEditDraft
-  : categoryDraftDirty.value || accountManuallySelected.value || !!receipt.value || receiptBusy.value || !!amountText.value || !!category.value || !!description.value.trim() || date.value !== today.value || type.value !== 'expense'))
+  : categoryDraftDirty.value || accountManuallySelected.value || !!receipt.value || receiptBusy.value || !!amountText.value || !!category.value || !!description.value.trim() || date.value !== today.value))
 
 let previousOverflow = ''
 
-function formatAmount(event: Event) {
-  const input = event.target as HTMLInputElement
-  const raw = input.value
-  const caret = input.selectionStart ?? raw.length
-  const digitsBefore = raw.slice(0, caret).replace(/\D/g, '').length
-  if (!/^[\d.]*$/.test(raw)) {
-    amountText.value = raw
-    return
-  }
-  const digits = raw.replaceAll('.', '')
-  const formatted = digits ? digits.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.') : ''
-  amountText.value = formatted
-  input.value = formatted
-  // Preserve the caret when a digit is edited in the middle of a grouped amount.
-  let position = 0
-  let count = 0
-  while (position < formatted.length && count < digitsBefore) {
-    if (/\d/.test(formatted[position] ?? '')) count++
-    position++
-  }
-  input.setSelectionRange(position, position)
-}
+const { beforeInput: beforeAmountInput, onInput: formatAmount, onPaste: pasteAmount } = useRupiahInput(amountText, amountFormatError, true)
 
 function applyReceiptAmount(value: number) {
   if (saving.value || receiptBusy.value || !receipt.value?.dataUrl || !Number.isSafeInteger(value) || value <= 0 || value > maxNoteAmount) return
   amountText.value = String(value).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  amountFormatError.value = false
   nextTick(() => amountInput.value?.focus())
 }
 
@@ -267,6 +255,7 @@ function open(options?: { category?: string; date?: string }) {
   resetBudgetCreator()
   type.value = 'expense'
   amountText.value = ''
+  amountFormatError.value = false
   category.value = props.catalog.expense.some(item => item.id === options?.category) ? options!.category! : ''
   accountManuallySelected.value = false
   today.value = localDate()
@@ -307,10 +296,19 @@ function close() {
   document.body.style.overflow = previousOverflow
 }
 
-function requestClose() {
+async function requestClose() {
   if (saving.value || budgetSaving.value) return
-  if (dirty.value) confirmDiscard.value = true
-  else close()
+  if (!dirty.value) { close(); return }
+  confirmDiscard.value = true
+  await nextTick()
+  keepEditingButton.value?.focus({ preventScroll: true })
+  discardConfirmation.value?.scrollIntoView({ block: 'nearest' })
+}
+
+async function keepEditing() {
+  confirmDiscard.value = false
+  await nextTick()
+  amountInput.value?.focus()
 }
 
 async function submit() {
@@ -367,12 +365,12 @@ defineExpose({ open, edit, close })
       <div class="note-heading">
         <span class="heading-icon material-symbols-outlined" aria-hidden="true">edit_note</span>
         <div>
-          <h2 id="note-dialog-title">{{ pendingMode ? 'Perbaiki Catatan Tertunda' : editing ? 'Ubah Catatan' : 'Tambah Catatan' }}</h2>
-          <p id="note-dialog-description">Catat sebentar, tenang seharian.</p>
+          <h2 id="note-dialog-title">{{ pendingMode ? t('Perbaiki Catatan Tertunda') : editing ? t('Ubah Catatan') : t('Tambah Catatan') }}</h2>
+          <p id="note-dialog-description">{{ t("Catat sebentar, tenang seharian.") }}</p>
         </div>
       </div>
       <div class="note-actions">
-        <button type="button" class="close-note" :disabled="saving || budgetSaving" :aria-label="editing ? 'Tutup ubah catatan' : 'Tutup tambah catatan'" @click="requestClose">
+        <button type="button" class="close-note" :disabled="saving || budgetSaving" :aria-label="editing ? t('Tutup ubah catatan') : t('Tutup tambah catatan')" @click="requestClose">
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
       </div>
@@ -381,137 +379,137 @@ defineExpose({ open, edit, close })
     <form class="note-form" novalidate :aria-busy="saving" @submit.prevent="submit">
       <div class="note-fields">
         <fieldset :disabled="saving || budgetSaving">
-        <p v-if="queueOnly" class="queue-notice" role="status">Catatan disimpan di perangkat dengan status Menunggu sinkronisasi. Saldo dan anggaran akan diperiksa saat internet tersedia; saldo resmi belum berubah.</p>
+        <p v-if="queueOnly" class="queue-notice" role="status">{{ t("Catatan disimpan di perangkat dengan status Menunggu sinkronisasi. Saldo dan anggaran akan diperiksa saat internet tersedia; saldo resmi belum berubah.") }}</p>
         <fieldset class="type-picker">
-          <legend class="visually-hidden">Jenis catatan</legend>
+          <legend class="visually-hidden">{{ t("Jenis catatan") }}</legend>
           <label v-for="option in [{ id: 'expense', label: 'Pengeluaran', icon: 'north_east' }, { id: 'income', label: 'Pemasukan', icon: 'south_west' }]" :key="option.id" :class="{ selected: type === option.id }">
             <input type="radio" name="note-type" :value="option.id" :checked="type === option.id" @change="changeType(option.id as NoteType)">
             <span class="material-symbols-outlined" aria-hidden="true">{{ option.icon }}</span>
-            {{ option.label }}
+            {{ t(option.label) }}
           </label>
         </fieldset>
 
         <div class="amount-field">
-          <label for="note-amount">{{ type === 'expense' ? 'Berapa yang kamu keluarkan?' : 'Berapa uang yang masuk?' }}</label>
+          <label for="note-amount">{{ type === 'expense' ? t('Berapa yang kamu keluarkan?') : t('Berapa uang yang masuk?') }}</label>
           <div class="amount-entry" :class="{ invalid: amountError || insufficientFunds }">
-            <span aria-hidden="true">Rp</span>
-            <input id="note-amount" ref="amountInput" :value="amountText" :style="{ width: Math.max(1, amountText.length) + 'ch' }" :class="{ 'amount-input--long': amountText.length > 12 }" type="text" inputmode="numeric" autocomplete="off" placeholder="0" maxlength="24" aria-label="Nominal dalam rupiah" :aria-invalid="!!amountError || insufficientFunds" :aria-describedby="insufficientFunds ? 'note-funds-error' : amountError ? 'note-amount-error' : 'note-amount-help'" @input="formatAmount">
+            <span aria-hidden="true">{{ t("Rp") }}</span>
+            <input id="note-amount" ref="amountInput" :value="amountText" :style="{ width: Math.max(1, amountText.length) + 'ch' }" :class="{ 'amount-input--long': amountText.length > 12 }" type="text" inputmode="numeric" autocomplete="off" placeholder="0" maxlength="24" :aria-label="t('Nominal dalam rupiah')" :aria-invalid="!!amountError || insufficientFunds" :aria-describedby="insufficientFunds ? 'note-funds-error' : amountError ? 'note-amount-error' : 'note-amount-help'" @beforeinput="beforeAmountInput" @input="formatAmount" @paste="pasteAmount">
           </div>
-          <p v-if="amountError" id="note-amount-error" class="field-error" role="alert">Isi nominal Rp1 sampai Rp999.999.999.999, tanpa desimal.</p>
-          <p v-else id="note-amount-help" class="field-help">Masukkan nominal dalam rupiah, tanpa desimal.</p>
+          <p v-if="amountError" id="note-amount-error" class="field-error" role="alert">{{ amountFormatError ? t('Nominal hanya boleh berisi angka tanpa desimal.') : t("Isi nominal Rp1 sampai Rp999.999.999.999, tanpa desimal.") }}</p>
+          <p v-else id="note-amount-help" class="field-help">{{ t("Masukkan nominal dalam rupiah, tanpa desimal.") }}</p>
         </div>
 
         <fieldset class="category-picker" :aria-describedby="categoryError ? 'note-category-error' : undefined">
-          <legend>Kategori <span class="required-dot" aria-hidden="true">*</span></legend>
+          <legend>{{ t("Kategori") }} <span class="required-dot" aria-hidden="true">*</span></legend>
           <div class="category-grid">
             <label v-for="item in categories" :key="item.id" :class="{ selected: category === item.id }">
               <input ref="categoryInputs" v-model="category" type="radio" name="note-category" :value="item.id" :aria-invalid="!!categoryError">
               <span class="material-symbols-outlined" aria-hidden="true">{{ item.icon }}</span>
-              <span class="category-name">{{ item.label }}</span>
+              <span class="category-name">{{ categoryLabel(item) }}</span>
               <span v-if="category === item.id" class="category-check material-symbols-outlined" aria-hidden="true">check_circle</span>
             </label>
             <CategoryCreator ref="categoryCreator" tile :type="type" :save="saveCategory" :ready="categoriesReady" @created="category = $event.id" @dirty="categoryDraftDirty = $event" @editing="categoryCreating = $event" />
           </div>
-          <p v-if="categoryError" id="note-category-error" class="field-error" role="alert">Pilih kategori catatanmu dulu.</p>
+          <p v-if="categoryError" id="note-category-error" class="field-error" role="alert">{{ t("Pilih kategori catatanmu dulu.") }}</p>
         </fieldset>
 
-        <p v-if="budgetOverage > 0" class="budget-warning" role="status">Catatan ini membuat pengeluaran kategori melewati anggaran sebesar {{ formatRupiah(budgetOverage) }}. Kamu tetap dapat menyimpan jika saldo dompet mencukupi.</p>
+        <p v-if="budgetOverage > 0" class="budget-warning" role="status">{{ t("Catatan ini membuat pengeluaran kategori melewati anggaran sebesar") }} {{ formatRupiah(budgetOverage) }}{{ t(". Kamu tetap dapat menyimpan jika saldo dompet mencukupi.") }}</p>
         <div class="details-grid">
           <div class="detail-field account-field">
-            <label for="note-account">{{ type === 'expense' ? 'Bayar dari' : 'Masuk ke' }}</label>
+            <label for="note-account">{{ type === 'expense' ? t('Bayar dari') : t('Masuk ke') }}</label>
             <div class="detail-control">
               <span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>
               <select id="note-account" v-model="account" @change="accountManuallySelected = true" :aria-describedby="(insufficientFunds ? 'note-funds-error' : 'note-balance-help') + (budgetAccount ? ' note-budget-account-help' : '') + (budgetAccount && account !== budgetAccount && selectedAccount ? ' note-budget-account-warning' : '')">
-                <option v-if="account && !selectedAccount" :value="account" disabled>{{ noteAccounts.find(item => item.id === account)?.label }} (tidak tersedia)</option>
-                <option v-for="item in formAccounts" :key="item.id" :value="item.id">{{ item.label }} &middot; {{ ready ? formatRupiah(item.balance) : 'Saldo belum tersedia' }}</option>
+                <option v-if="account && !selectedAccount" :value="account" disabled>{{ t(noteAccounts.find(item => item.id === account)?.label) }} {{ t("(tidak tersedia)") }}</option>
+                <option v-for="item in formAccounts" :key="item.id" :value="item.id">{{ t(item.label) }} &middot; {{ ready ? formatRupiah(item.balance) : t('Saldo belum tersedia') }}</option>
               </select>
             </div>
             <p v-if="budgetAccount" id="note-budget-account-help" class="balance-help">
-              <template v-if="availableBudgetAccount">Pilihan awal dari anggaran: {{ budgetAccountLabel }}. Kamu bisa mengganti dompet untuk pembayaran ini.</template>
-              <template v-else>Dompet default anggaran {{ budgetAccountLabel }} tidak tersedia. Pilih dompet aktif untuk pembayaran ini.</template>
+              <template v-if="availableBudgetAccount">{{ t("Pilihan awal dari anggaran:") }} {{ t(budgetAccountLabel) }}{{ t(". Kamu bisa mengganti dompet untuk pembayaran ini.") }}</template>
+              <template v-else>{{ t("Dompet default anggaran") }} {{ t(budgetAccountLabel) }} {{ t("tidak tersedia. Pilih dompet aktif untuk pembayaran ini.") }}</template>
             </p>
-            <p v-if="budgetAccount && account !== budgetAccount && selectedAccount" id="note-budget-account-warning" class="budget-account-warning" role="status">Pembayaran ini memakai {{ selectedAccount.label }}. Default anggaran tetap {{ budgetAccountLabel }}.</p>
-            <p id="note-balance-help" class="balance-help">Saldo dihitung dari saldo awal, catatan, dan tabungan.</p>
+            <p v-if="budgetAccount && account !== budgetAccount && selectedAccount" id="note-budget-account-warning" class="budget-account-warning" role="status">{{ t("Pembayaran ini memakai") }} {{ t(selectedAccount.label) }}{{ t(". Default anggaran tetap") }} {{ t(budgetAccountLabel) }}.</p>
+            <p id="note-balance-help" class="balance-help">{{ t("Saldo dihitung dari saldo awal, catatan, dan tabungan.") }}</p>
             <p v-if="ready && validAmount && selectedAccount && !insufficientFunds && !revisionError" class="balance-preview" aria-live="polite">
-              {{ editing ? 'Saldo setelah perubahan' : type === 'expense' ? 'Sisa setelah pengeluaran' : 'Saldo setelah pemasukan' }}
+              {{ editing ? t('Saldo setelah perubahan') : type === 'expense' ? t('Sisa setelah pengeluaran') : t('Saldo setelah pemasukan') }}
               <strong>{{ formatRupiah(remainingBalance) }}</strong>
             </p>
           </div>
           <div class="detail-field date-field">
-            <label for="note-date">Tanggal <span v-if="date === today" class="today-label">Hari ini</span></label>
+            <label for="note-date">{{ t("Tanggal") }} <span v-if="date === today" class="today-label">{{ t("Hari ini") }}</span></label>
             <div class="detail-control" :class="{ invalid: dateError }">
               <input id="note-date" ref="dateInput" v-model="date" type="date" min="1900-01-01" :max="today" :aria-invalid="!!dateError" :aria-describedby="dateError ? 'note-date-error' : undefined">
             </div>
-            <p v-if="dateError" id="note-date-error" class="field-error" role="alert">Pilih tanggal yang valid sampai hari ini.</p>
+            <p v-if="dateError" id="note-date-error" class="field-error" role="alert">{{ t("Pilih tanggal yang valid sampai hari ini.") }}</p>
           </div>
         </div>
 
-        <section v-if="unbudgeted" class="unbudgeted-notice" aria-label="Pengeluaran tanpa anggaran">
-          <p>Belum ada anggaran untuk kategori ini pada {{ budgetMonthLabel }}. Kamu tetap bisa menyimpan catatan; pengeluaran masuk kelompok Tanpa anggaran.</p>
-          <button v-if="!budgetCreating && saveBudget && !queueOnly" ref="budgetTrigger" type="button" class="inline-budget-trigger" :disabled="categoryCreating" @click="openBudgetCreator">Buat Anggaran</button>
-          <p v-else-if="queueOnly" class="budget-hint">Anggaran bisa dibuat saat online.</p>
+        <section v-if="unbudgeted" class="unbudgeted-notice" :aria-label="t('Pengeluaran tanpa anggaran')">
+          <p>{{ t("Belum ada anggaran untuk kategori ini pada") }} {{ budgetMonthLabel }}{{ t(". Kamu tetap bisa menyimpan catatan; pengeluaran masuk kelompok Tanpa anggaran.") }}</p>
+          <button v-if="!budgetCreating && saveBudget && !queueOnly" ref="budgetTrigger" type="button" class="inline-budget-trigger" :disabled="categoryCreating" @click="openBudgetCreator">{{ t("Buat Anggaran") }}</button>
+          <p v-else-if="queueOnly" class="budget-hint">{{ t("Anggaran bisa dibuat saat online.") }}</p>
           <div v-if="budgetCreating" class="inline-budget-fields">
-            <h3>Buat anggaran {{ budgetCategory?.label }}</h3>
-            <p>Periode {{ budgetMonthLabel }} mengikuti tanggal catatan. Anggaran ini tidak menetapkan dompet default.</p>
-            <p>Simpan atau batalkan anggaran untuk melanjutkan catatan.</p>
-            <label for="note-budget-limit">Batas anggaran (Rp)</label>
-            <input id="note-budget-limit" ref="budgetLimitInput" v-model="budgetLimitText" type="text" inputmode="numeric" maxlength="20" autocomplete="off" :aria-invalid="!!budgetSaveError" :aria-describedby="budgetSaveError ? 'inline-budget-error' : undefined" @keydown.enter.prevent.stop="createBudget">
-            <p v-if="budgetSaveError" id="inline-budget-error" role="alert">{{ budgetSaveError }}</p>
-            <button v-if="budgetSaveError && cloud.error.value" type="button" :disabled="!online" @click="reloadBudgetData">Muat ulang data</button>
-            <div class="inline-budget-actions"><button type="button" @click="cancelBudgetCreator">Batal anggaran</button><button type="button" :disabled="!online || !budgetsReady" @click="createBudget">{{ budgetSaving ? 'Menyimpan...' : 'Simpan Anggaran' }}</button></div>
+            <h3>{{ t("Buat anggaran") }} {{ categoryLabel(budgetCategory) }}</h3>
+            <p>{{ t("Periode") }} {{ budgetMonthLabel }} {{ t("mengikuti tanggal catatan. Anggaran ini tidak menetapkan dompet default.") }}</p>
+            <p>{{ t("Simpan atau batalkan anggaran untuk melanjutkan catatan.") }}</p>
+            <label for="note-budget-limit">{{ t("Batas anggaran (Rp)") }}</label>
+            <RupiahInput id="note-budget-limit" ref="budgetLimitInput" v-model="budgetLimitText" :min-amount="1" :aria-invalid="!!budgetSaveError" :aria-describedby="budgetSaveError ? 'inline-budget-error' : undefined" @keydown.enter.prevent.stop="createBudget" />
+            <p v-if="budgetSaveError" id="inline-budget-error" role="alert">{{ t(budgetSaveError) }}</p>
+            <button v-if="budgetSaveError && cloud.error.value" type="button" :disabled="!online" @click="reloadBudgetData">{{ t("Muat ulang data") }}</button>
+            <div class="inline-budget-actions"><button type="button" @click="cancelBudgetCreator">{{ t("Batal anggaran") }}</button><button type="button" :disabled="!online || !budgetsReady" @click="createBudget">{{ budgetSaving ? t('Menyimpan...') : t('Simpan Anggaran') }}</button></div>
           </div>
         </section>
-        <p v-if="budgetNotice" class="budget-notice" role="status">{{ budgetNotice }}</p>
+        <p v-if="budgetNotice" class="budget-notice" role="status">{{ t(budgetNotice) }}</p>
         <div class="detail-field description-field">
-          <label for="note-description">Keterangan <span>Opsional</span></label>
-          <input id="note-description" v-model="description" type="text" maxlength="120" :placeholder="type === 'expense' ? 'Contoh: Makan siang di warung favorit' : 'Contoh: Gaji bulan ini'">
+          <label for="note-description">{{ t("Keterangan") }} <span>{{ t("Opsional") }}</span></label>
+          <input id="note-description" v-model="description" type="text" maxlength="120" :placeholder="type === 'expense' ? t('Contoh: Makan siang di warung favorit') : t('Contoh: Gaji bulan ini')">
           <span class="character-count">{{ description.length }}/120</span>
         </div>
         <section class="receipt-field" aria-labelledby="receipt-heading" :aria-busy="receiptBusy">
-          <div class="receipt-field__heading"><h3 id="receipt-heading">Foto struk</h3><span>Opsional</span></div>
-          <input ref="receiptFile" type="file" :accept="receiptAccept" aria-label="Pilih foto struk" hidden @change="selectReceipt">
+          <div class="receipt-field__heading"><h3 id="receipt-heading">{{ t("Foto struk") }}</h3><span>{{ t("Opsional") }}</span></div>
+          <input ref="receiptFile" type="file" :accept="receiptAccept" :aria-label="t('Pilih foto struk')" hidden @change="selectReceipt">
           <div class="receipt-upload-actions">
-            <button type="button" :disabled="receiptBusy" @click="receiptFile?.click()"><span class="material-symbols-outlined" aria-hidden="true">add_photo_alternate</span>{{ receipt ? 'Ganti foto' : 'Pilih foto' }}</button>
-            <button type="button" :disabled="receiptBusy" @click="receiptCamera?.open()"><span class="material-symbols-outlined" aria-hidden="true">photo_camera</span>Ambil foto</button>
+            <button type="button" :disabled="receiptBusy" @click="receiptFile?.click()"><span class="material-symbols-outlined" aria-hidden="true">add_photo_alternate</span>{{ receipt ? t('Ganti foto') : t('Pilih foto') }}</button>
+            <button type="button" :disabled="receiptBusy" @click="receiptCamera?.open()"><span class="material-symbols-outlined" aria-hidden="true">photo_camera</span>{{ t("Ambil foto") }}</button>
           </div>
-          <p class="field-help">JPG, PNG, atau WebP, maksimal 10 MB. Foto langsung tampil setelah dipilih.</p>
-          <p v-if="receiptBusy" class="field-help" role="status">Menyiapkan foto struk...</p>
+          <p class="field-help">{{ t("JPG, PNG, atau WebP, maksimal 10 MB. Foto langsung tampil setelah dipilih.") }}</p>
+          <p v-if="receiptBusy" class="field-help" role="status">{{ t("Menyiapkan foto struk...") }}</p>
           <div v-if="receipt" ref="receiptPreview" class="receipt-preview">
-            <button class="receipt-preview__image" type="button" aria-label="Lihat foto struk lebih besar" @click="receiptViewer?.open(receipt)">
-              <p v-if="!receipt.dataUrl">Foto belum bisa dimuat. Struk tetap tersimpan.</p>
-              <img v-else :src="receipt.dataUrl" alt="Pratinjau foto struk">
-              <span><span class="material-symbols-outlined" aria-hidden="true">zoom_in</span>Lihat foto</span>
+            <button class="receipt-preview__image" type="button" :aria-label="t('Lihat foto struk lebih besar')" @click="receiptViewer?.open(receipt)">
+              <p v-if="!receipt.dataUrl">{{ t("Foto belum bisa dimuat. Struk tetap tersimpan.") }}</p>
+              <img v-else :src="receipt.dataUrl" :alt="t('Pratinjau foto struk')">
+              <span><span class="material-symbols-outlined" aria-hidden="true">zoom_in</span>{{ t("Lihat foto") }}</span>
             </button>
-            <div class="receipt-preview__caption"><span>{{ receipt.name }}</span><button type="button" @click="removeReceipt">Hapus foto</button></div>
+            <div class="receipt-preview__caption"><span>{{ receipt.name }}</span><button type="button" @click="removeReceipt">{{ t("Hapus foto") }}</button></div>
           </div>
-          <p v-if="receiptError" class="field-error" role="alert">{{ receiptError }}</p>
+          <p v-if="receiptError" class="field-error" role="alert">{{ t(receiptError) }}</p>
           <ReceiptOcrPanel v-if="receipt?.dataUrl" :image="receipt.dataUrl" :auto-read="receiptAutoRead" :current-amount="validAmount ? amount : null" :disabled="saving || budgetSaving || receiptBusy" @use-amount="applyReceiptAmount" />
         </section>
-        <p class="storage-note"><span class="material-symbols-outlined" aria-hidden="true">info</span>{{ queueOnly ? 'Catatan disimpan di perangkat dan menunggu sinkronisasi.' : 'Data tersimpan otomatis di akun Anda dan dapat diakses dari perangkat lain.' }}</p>
-        <p v-if="saveError" class="field-error save-error" role="alert">{{ saveError }}</p>
+        <p class="storage-note"><span class="material-symbols-outlined" aria-hidden="true">info</span>{{ queueOnly ? t('Catatan disimpan di perangkat dan menunggu sinkronisasi.') : t('Data tersimpan otomatis di akun Anda dan dapat diakses dari perangkat lain.') }}</p>
+        <p v-if="saveError" class="field-error save-error" role="alert">{{ t(saveError) }}</p>
         </fieldset>
       </div>
 
       <footer class="note-footer">
-        <div v-if="confirmDiscard" class="discard-confirmation" role="alert">
-          <p>Isian belum disimpan. Tutup dan buang isian?</p>
+        <div v-if="confirmDiscard" ref="discardConfirmation" class="discard-confirmation" role="alert">
+          <p>{{ t("Isian belum disimpan. Tutup dan buang isian?") }}</p>
           <div>
-            <button type="button" class="keep-editing" @click="confirmDiscard = false">Lanjut mengisi</button>
-            <button type="button" class="discard-note" @click="close">Buang isian</button>
+            <button ref="keepEditingButton" type="button" class="keep-editing" @click="keepEditing">{{ t("Lanjut mengisi") }}</button>
+            <button type="button" class="discard-note" @click="close">{{ t("Buang isian") }}</button>
           </div>
         </div>
         <template v-else>
           <p v-if="insufficientFunds" id="note-funds-error" class="insufficient-funds" role="alert">
             <span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>
-            <span>Saldo {{ selectedAccount?.label }} tidak cukup. Kurang <strong>{{ formatRupiah(amount - (selectedAccount?.balance ?? 0)) }}</strong>. Kurangi nominal atau pilih sumber uang lain.</span>
+            <span>{{ t("Saldo") }} {{ t(selectedAccount?.label) }} {{ t("tidak cukup. Kurang") }} <strong>{{ formatRupiah(amount - (selectedAccount?.balance ?? 0)) }}</strong>{{ t(". Kurangi nominal atau pilih sumber uang lain.") }}</span>
           </p>
-          <p v-if="revisionError" id="note-revision-error" class="field-error" role="alert">{{ revisionError }}</p>
-          <p v-if="expenseRulesError" id="note-budget-error" class="field-error" role="alert">{{ expenseRulesError }}</p>
+          <p v-if="revisionError" id="note-revision-error" class="field-error" role="alert">{{ t(revisionError) }}</p>
+          <p v-if="expenseRulesError" id="note-budget-error" class="field-error" role="alert">{{ t(expenseRulesError) }}</p>
           <button type="submit" class="save-note" :disabled="saving || receiptBusy || categoryCreating || budgetCreating || budgetSaving || !ready || insufficientFunds || !!revisionError || !!expenseRulesError" :aria-describedby="expenseRulesError ? 'note-budget-error' : revisionError ? 'note-revision-error' : insufficientFunds ? 'note-funds-error' : undefined">
             <span class="material-symbols-outlined" aria-hidden="true">check</span>
-            {{ saving ? 'Menyimpan...' : queueOnly ? 'Simpan ke Antrean' : editing ? 'Simpan Perubahan' : 'Simpan Catatan' }}
+            {{ saving ? t('Menyimpan...') : queueOnly ? t('Simpan ke Antrean') : editing ? t('Simpan Perubahan') : t('Simpan Catatan') }}
           </button>
-          <p>Satu catatan kecil, selangkah lebih teratur.</p>
+          <p>{{ t("Satu catatan kecil, selangkah lebih teratur.") }}</p>
         </template>
       </footer>
     </form>
@@ -558,8 +556,8 @@ defineExpose({ open, edit, close })
 .note-actions { display: flex; align-items: center; }
 .close-note { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
 .close-note:hover { background: var(--canvas); }
-.note-form { display: flex; flex-direction: column; min-height: 0; }
-.note-fields { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem 1.5rem; }
+.note-form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.note-fields { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem 1.5rem; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .type-picker input, .category-grid > label > input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -636,7 +634,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .discard-confirmation button { flex: 1; min-height: 2.75rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--canvas); color: var(--ink); font-size: .8rem; font-weight: 700; cursor: pointer; }
 .discard-confirmation .discard-note { color: var(--danger); }
 .discard-confirmation .keep-editing { color: var(--note-accent); border-color: var(--note-accent); }
-html.theme-dark .note-dialog { --note-accent: #74d9cb; --note-on-accent: #003731; }
+html.theme-dark .note-dialog { --note-accent: var(--teal); --note-on-accent: #211832; }
 @keyframes note-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @media (min-width: 64rem) { html.theme-dark .save-note { background: var(--teal); color: #fff; } }
 @media (max-width: 639px) {

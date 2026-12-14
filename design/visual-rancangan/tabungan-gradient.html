@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Prototipe Tabungan Dompet Santai dengan target pilihan, progres, dan simulasi setoran.">
+  <title>Rancangan Tabungan · Dompet Santai</title>
+  <link rel="stylesheet" href="tabungan-gradient.css">
+  <script src="tabungan-gradient.js" defer></script>
+</head>
+<body>
+  <header class="preview-bar">
+    <div class="preview-top">
+      <a href="index.html">← Galeri rancangan</a>
+      <strong>Pratinjau Tabungan</strong>
+      <button class="quiet" type="button" id="theme-toggle" aria-pressed="false">Mode gelap</button>
+    </div>
+    <div class="preview-controls">
+      <label for="scenario">Skenario</label>
+      <select id="scenario">
+        <option value="active">Sedang menabung</option>
+        <option value="empty">Belum ada target</option>
+        <option value="achieved">Target tercapai</option>
+      </select>
+      <small>Data simulasi · penggantian skenario mereset contoh</small>
+    </div>
+  </header>
+
+  <main class="app">
+    <header class="page-heading">
+      <div>
+        <a class="brand" href="index.html"><span aria-hidden="true">◈</span> Dompet Santai</a>
+        <h1>Tabungan</h1>
+      </div>
+      <button class="primary" type="button" id="new-target">＋ Buat Target</button>
+    </header>
+
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="hero-kicker" id="hero-kicker">Target pilihan</p>
+        <h2 id="hero-title" tabindex="-1">Dana Darurat</h2>
+        <p class="hero-description" id="hero-description"></p>
+        <div class="hero-progress" id="hero-progress">
+          <div class="progress-top">
+            <span><strong id="hero-amount"></strong> <span id="hero-target"></span></span>
+            <strong id="hero-percent"></strong>
+          </div>
+          <progress id="hero-meter" max="100" value="60" aria-label="Progres target pilihan"></progress>
+        </div>
+        <button class="hero-button" type="button" id="hero-action">Tambah Tabungan</button>
+        <p class="hero-hint" id="hero-hint"></p>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <span class="orbit"></span><span class="spark spark-left">✦</span><span class="spark spark-right">✦</span>
+        <div class="pig">
+          <i class="slot"></i><i class="eyes"></i><i class="snout"></i>
+          <i class="foot foot-left"></i><i class="foot foot-right"></i>
+        </div>
+        <span class="coin">Rp</span>
+      </div>
+    </section>
+
+    <section class="summary" aria-label="Ringkasan tabungan">
+      <article><span class="metric-icon" aria-hidden="true">◈</span><div><h2>Total dana tabungan</h2><strong id="stat-total"></strong></div></article>
+      <article><span class="metric-icon" aria-hidden="true">⚑</span><div><h2>Target aktif</h2><strong id="stat-active"></strong></div></article>
+      <article><span class="metric-icon" aria-hidden="true">✓</span><div><h2>Target tercapai</h2><strong id="stat-achieved"></strong></div></article>
+    </section>
+
+    <section class="targets" aria-labelledby="targets-title">
+      <header class="section-heading">
+        <h2 id="targets-title">Target tabungan</h2>
+        <div class="segmented" role="group" aria-label="Tampilkan target">
+          <button type="button" data-filter="active" aria-pressed="true">Aktif</button>
+          <button type="button" data-filter="achieved" aria-pressed="false">Tercapai</button>
+        </div>
+      </header>
+      <div class="goal-grid" id="goal-grid"></div>
+      <div class="panel empty-panel" id="goal-empty" hidden>
+        <h3 id="empty-title"></h3>
+        <p id="empty-description"></p>
+        <div class="presets" id="goal-presets">
+          <button class="outline" type="button" data-preset="Dana Darurat">Dana Darurat</button>
+          <button class="outline" type="button" data-preset="Liburan">Liburan</button>
+          <button class="outline" type="button" data-preset="Pendidikan">Pendidikan</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel activity" aria-labelledby="activity-title">
+      <h2 id="activity-title">Riwayat tabungan</h2>
+      <p id="activity-empty">Belum ada setoran.</p>
+      <ul id="activity-list" hidden></ul>
+    </section>
+  </main>
+
+  <template id="goal-template">
+    <article class="panel goal">
+      <div class="goal-top"><span class="metric-icon goal-icon" aria-hidden="true"></span><span class="goal-mark"></span></div>
+      <h3></h3>
+      <p class="goal-amount"></p>
+      <progress max="100"></progress>
+      <p class="goal-remaining"></p>
+      <button class="outline goal-action" type="button"></button>
+    </article>
+  </template>
+
+  <dialog id="action-dialog" aria-labelledby="dialog-title">
+    <form id="action-form">
+      <header class="dialog-heading">
+        <h2 id="dialog-title"></h2>
+        <button class="quiet" id="close-dialog" type="button" aria-label="Tutup">×</button>
+      </header>
+      <div id="create-fields" hidden>
+        <label for="goal-name">Nama target</label>
+        <input id="goal-name" maxlength="50" placeholder="Contoh: Dana Darurat">
+      </div>
+      <div id="deposit-fields" hidden>
+        <p id="deposit-goal"></p>
+        <label for="wallet">Sumber dana</label>
+        <select id="wallet"></select>
+        <div class="presets" id="deposit-presets" role="group" aria-label="Pilihan nominal setoran"></div>
+      </div>
+      <label for="amount" id="amount-label">Nominal (Rp)</label>
+      <input id="amount" inputmode="numeric" maxlength="20" autocomplete="off" required>
+      <p class="amount-impact" id="amount-impact" aria-live="polite" hidden></p>
+      <p class="error" id="form-error" role="alert" hidden></p>
+      <footer class="dialog-actions">
+        <button class="outline" id="cancel-dialog" type="button">Batal</button>
+        <button class="primary" id="submit-action" type="submit"></button>
+      </footer>
+    </form>
+  </dialog>
+  <p class="feedback" id="feedback" role="status" hidden></p>
+</body>
+</html>

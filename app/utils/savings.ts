@@ -85,16 +85,19 @@ export function changeGoalStatus(state: SavingsState, original: SavingsGoal, act
     archived: action === 'archive', deleted: action === 'delete' } : item) }
 }
 export function summarizeSavings(state: SavingsState, today: string) {
+  const month = today.slice(0, 7)
+  const lastDay = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate()
   const goals = state.goals.filter(goal => !goal.deleted).map(goal => {
     const balance = goalBalance(state, goal.id)
     const remaining = Math.max(0, goal.target - balance)
     const months = goal.deadline ? Math.max(1, (Number(goal.deadline.slice(0, 4)) - Number(today.slice(0, 4))) * 12 + Number(goal.deadline.slice(5, 7)) - Number(today.slice(5, 7)) + 1) : 0
-    const lastDay = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate()
-    const depositedThisMonth = state.movements.some(item => item.goalId === goal.id && item.direction === 'deposit' && item.date.slice(0, 7) === today.slice(0, 7))
+    const reminderDate = goal.reminderDay > 0 ? month + '-' + String(Math.min(goal.reminderDay, lastDay)).padStart(2, '0') : ''
+    const depositedThisMonth = state.movements.some(item => item.goalId === goal.id && item.direction === 'deposit' && item.date.slice(0, 7) === month)
     return { ...goal, balance, remaining, progress: Math.min(100, Math.floor(balance / goal.target * 100)), complete: remaining === 0,
       monthly: months ? Math.ceil(remaining / months) : null,
       overdue: !!goal.deadline && goal.deadline < today && remaining > 0,
-      reminderDue: !goal.archived && remaining > 0 && goal.reminderDay > 0 && Number(today.slice(8)) >= Math.min(goal.reminderDay, lastDay) && !depositedThisMonth }
+      reminderDate, depositedThisMonth,
+      reminderDue: !goal.archived && remaining > 0 && !!reminderDate && today >= reminderDate && !depositedThisMonth }
   })
   return { goals, total: goals.reduce((sum, goal) => sum + goal.balance, 0),
     active: goals.filter(goal => !goal.archived && !goal.complete).length, completed: goals.filter(goal => goal.complete).length }

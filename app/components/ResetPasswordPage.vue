@@ -1,6 +1,9 @@
 <script setup lang="ts">
+
 import { hasAuthCallbackParameters } from '~/utils/passwordRecovery'
 import { clearOfflineFinanceOwner } from '~/utils/offlineFinanceCache'
+const { t } = useAppLanguage()
+
 
 const supabase = useSupabaseClient()
 const invalidCallback = useState<boolean | null>('password-recovery-invalid-callback', () => null)
@@ -139,34 +142,34 @@ onBeforeUnmount(() => unsubscribe?.())
   <section class="reset-password-page">
     <div class="recovery-card" :aria-busy="status === 'checking' || saving || signingOut">
       <span class="brand-icon material-symbols-outlined" aria-hidden="true">lock_reset</span>
-      <p class="eyebrow">Dompet Santai</p>
-      <h1>Atur ulang kata sandi</h1>
-      <p v-if="status === 'checking'" role="status">Memeriksa tautan pemulihan…</p>
+      <p class="eyebrow">{{ t("Dompet Santai") }}</p>
+      <h1>{{ t("Atur ulang kata sandi") }}</h1>
+      <p v-if="status === 'checking'" role="status">{{ t("Memeriksa tautan pemulihan…") }}</p>
       <template v-else-if="status === 'success'">
-        <p class="success-message" role="status">Kata sandi berhasil diperbarui.</p>
-        <p v-if="signingOut" role="status">Mengakhiri sesi browser ini…</p>
-        <p v-else-if="signedOut">Silakan masuk kembali dengan kata sandi baru Anda.</p>
-        <p v-if="logoutError" class="error-message" role="alert">{{ logoutError }}</p>
-        <button v-if="logoutError" class="primary-button" :disabled="signingOut" @click="finishSignOut">Coba keluar lagi</button>
-        <NuxtLink v-if="signedOut" class="primary-button" to="/login">Masuk dengan kata sandi baru</NuxtLink>
+        <p class="success-message" role="status">{{ t("Kata sandi berhasil diperbarui.") }}</p>
+        <p v-if="signingOut" role="status">{{ t("Mengakhiri sesi browser ini…") }}</p>
+        <p v-else-if="signedOut">{{ t("Silakan masuk kembali dengan kata sandi baru Anda.") }}</p>
+        <p v-if="logoutError" class="error-message" role="alert">{{ t(logoutError) }}</p>
+        <button v-if="logoutError" class="primary-button" :disabled="signingOut" @click="finishSignOut">{{ t("Coba keluar lagi") }}</button>
+        <NuxtLink v-if="signedOut" class="primary-button" to="/login">{{ t("Masuk dengan kata sandi baru") }}</NuxtLink>
       </template>
       <template v-else>
-        <p v-if="errorMessage" class="error-message" role="alert">{{ errorMessage }}</p>
+        <p v-if="errorMessage" class="error-message" role="alert">{{ t(errorMessage) }}</p>
         <form v-if="status === 'ready'" novalidate @submit.prevent="submit">
-          <p class="account">Buat kata sandi baru untuk <strong>{{ email }}</strong>.</p>
+          <p class="account">{{ t("Buat kata sandi baru untuk") }} <strong>{{ email }}</strong>.</p>
           <fieldset :disabled="saving">
-            <label for="new-password">Kata sandi baru</label>
+            <label for="new-password">{{ t("Kata sandi baru") }}</label>
             <input id="new-password" ref="passwordInput" v-model="password" :type="showPassword ? 'text' : 'password'" autocomplete="new-password" minlength="8" required :aria-invalid="!!passwordError" :aria-describedby="passwordError ? 'new-password-error' : 'new-password-help'">
-            <p v-if="passwordError" id="new-password-error" class="field-error" role="alert">{{ passwordError }}</p>
-            <p v-else id="new-password-help" class="hint">Gunakan minimal 8 karakter.</p>
-            <label for="confirm-password">Konfirmasi kata sandi baru</label>
+            <p v-if="passwordError" id="new-password-error" class="field-error" role="alert">{{ t(passwordError) }}</p>
+            <p v-else id="new-password-help" class="hint">{{ t("Gunakan minimal 8 karakter.") }}</p>
+            <label for="confirm-password">{{ t("Konfirmasi kata sandi baru") }}</label>
             <input id="confirm-password" ref="confirmationInput" v-model="confirmation" :type="showPassword ? 'text' : 'password'" autocomplete="new-password" required :aria-invalid="!!confirmationError" :aria-describedby="confirmationError ? 'confirm-password-error' : undefined">
-            <p v-if="confirmationError" id="confirm-password-error" class="field-error" role="alert">{{ confirmationError }}</p>
-            <label class="show-password"><input v-model="showPassword" type="checkbox">Tampilkan kata sandi</label>
-            <button class="primary-button" type="submit">{{ saving ? 'Menyimpan…' : 'Simpan kata sandi baru' }}</button>
+            <p v-if="confirmationError" id="confirm-password-error" class="field-error" role="alert">{{ t(confirmationError) }}</p>
+            <label class="show-password"><input v-model="showPassword" type="checkbox">{{ t("Tampilkan kata sandi") }}</label>
+            <button class="primary-button" type="submit">{{ saving ? t('Menyimpan…') : t('Simpan kata sandi baru') }}</button>
           </fieldset>
         </form>
-        <NuxtLink class="back-link" to="/login">Kembali ke halaman masuk</NuxtLink>
+        <NuxtLink class="back-link" to="/login">{{ t("Kembali ke halaman masuk") }}</NuxtLink>
       </template>
     </div>
   </section>
@@ -196,7 +199,7 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 fieldset:disabled, button:disabled { opacity: .65; }
 button:disabled { cursor: wait; }
 .back-link { display: block; margin-top: 1.5rem; color: var(--link); font-size: .9rem; text-align: center; text-underline-offset: .2em; }
-:global(html.theme-dark .reset-password-page) { --canvas: #121615; --surface: #1b2220; --ink: #e8eeeb; --muted: #a8b6af; --line: #36433d; --primary: #287d9e; --link: #8dcbe0; --danger: #ffb4a5; }
-:global(html.theme-dark .reset-password-page .success-message) { color: #8de2b6; }
+:global(html.theme-dark .reset-password-page) { --canvas: #121615; --surface: #1b2220; --ink: #e8eeeb; --muted: #a8b6af; --line: #615279; --primary: #287d9e; --link: #8dcbe0; --danger: #ffb4a5; }
+:global(html.theme-dark .reset-password-page .success-message) { color: #b69afa; }
 @media (max-width: 480px) { .reset-password-page { padding: 1rem; } }
 </style>

@@ -108,6 +108,7 @@ export function useCloudFinance() {
   const owner = computed(() => user.value?.sub ?? (user.value as { id?: string } | null)?.id ?? '')
   const saving = useState('dompet-santai-cloud-saving', () => false)
   const requestVersion = useState('dompet-santai-cloud-request', () => 0)
+  const lastSyncedAt = useState('dompet-santai-cloud-synced-at', () => 0)
 
   async function cacheSnapshot(id: string, data: CloudFinanceData, version: number) {
     const isCurrent = () => owner.value === id && requestVersion.value === version
@@ -313,6 +314,7 @@ export function useCloudFinance() {
       const mapped = await mapSnapshot(result)
       if (owner.value === id && version === requestVersion.value) {
         state.value = { owner: id, ready: true, readOnlyOffline: false, loading: false, error: '', fingerprint: snapshotFingerprint(result), data: mapped }
+        lastSyncedAt.value = Date.now()
         await cacheSnapshot(id, mapped, version)
       }
       // Retain previously committed receipt objects: another tab or a backup may
@@ -324,6 +326,7 @@ export function useCloudFinance() {
 
   function clear() {
     ++requestVersion.value
+    lastSyncedAt.value = 0
     clearOfflineFinanceOwner()
     state.value = { owner: '', ready: false, readOnlyOffline: false, loading: false, error: '', fingerprint: '', data: emptyCloudData() }
   }
@@ -358,6 +361,7 @@ export function useCloudFinance() {
       const mapped = await mapSnapshot(result)
       if (owner.value !== id || version !== requestVersion.value) return
       state.value = { owner: id, ready: true, readOnlyOffline: false, loading: false, error: '', fingerprint: snapshotFingerprint(result), data: mapped }
+      lastSyncedAt.value = Date.now()
       await cacheSnapshot(id, mapped, version)
     } catch (reason) {
       if (owner.value === id && version === requestVersion.value) {
@@ -385,6 +389,7 @@ export function useCloudFinance() {
     ready: computed(() => state.value.ready && state.value.owner === owner.value),
     readOnlyOffline: computed(() => state.value.readOnlyOffline && state.value.owner === owner.value),
     loading: computed(() => state.value.loading),
+    lastSyncedAt: readonly(lastSyncedAt),
     error: computed(() => state.value.error),
     online,
     saving,

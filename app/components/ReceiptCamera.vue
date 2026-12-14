@@ -1,5 +1,8 @@
 <script setup lang="ts">
+
 import BaseModal from './BaseModal.vue'
+const { t } = useAppLanguage()
+
 const emit = defineEmits<{ captured: [file: File]; chooseFile: [] }>()
 const dialog = ref<InstanceType<typeof BaseModal> | null>(null)
 const video = ref<HTMLVideoElement | null>(null)
@@ -168,28 +171,28 @@ defineExpose({ open, close })
 </script>
 
 <template>
-  <BaseModal ref="dialog" class="receipt-camera" aria-label="Kamera struk" @keydown="handleKeys">
+  <BaseModal ref="dialog" class="receipt-camera" :aria-label="t('Kamera struk')" @keydown="handleKeys">
     <header>
-      <div><h2>Ambil foto struk</h2><p>Posisikan seluruh struk agar terlihat jelas.</p></div>
-      <button type="button" class="camera-close" aria-label="Tutup kamera" autofocus @click="close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+      <div><h2>{{ t("Ambil foto struk") }}</h2><p>{{ t("Posisikan seluruh struk agar terlihat jelas.") }}</p></div>
+      <button type="button" class="camera-close" :aria-label="t('Tutup kamera')" autofocus @click="close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
     </header>
     <div class="camera-content">
       <div class="camera-viewport" :aria-busy="starting">
-        <video ref="video" autoplay muted playsinline aria-label="Pratinjau kamera langsung" />
-        <div v-if="starting" class="camera-placeholder" role="status"><span class="material-symbols-outlined" aria-hidden="true">photo_camera</span><p>Membuka kamera...</p><span>Izinkan akses kamera jika diminta oleh browser.</span></div>
+        <video ref="video" autoplay muted playsinline :aria-label="t('Pratinjau kamera langsung')" />
+        <div v-if="starting" class="camera-placeholder" role="status"><span class="material-symbols-outlined" aria-hidden="true">photo_camera</span><p>{{ t("Membuka kamera...") }}</p><span>{{ t("Izinkan akses kamera jika diminta oleh browser.") }}</span></div>
         <div v-else-if="!ready" class="camera-placeholder" aria-hidden="true"><span class="material-symbols-outlined">no_photography</span></div>
-        <span v-if="ready" class="camera-live"><span aria-hidden="true" />Kamera aktif</span>
+        <span v-if="ready" class="camera-live"><span aria-hidden="true" />{{ t("Kamera aktif") }}</span>
       </div>
-      <p v-if="errorMessage" class="camera-error" role="alert">{{ errorMessage }}</p>
+      <p v-if="errorMessage" class="camera-error" role="alert">{{ t(errorMessage) }}</p>
       <div v-if="errorMessage && !ready" class="camera-recovery">
-        <button type="button" @click="startCamera()">Coba lagi</button>
-        <button type="button" @click="chooseFile">Pilih dari galeri</button>
+        <button type="button" @click="startCamera()">{{ t("Coba lagi") }}</button>
+        <button type="button" @click="chooseFile">{{ t("Pilih dari galeri") }}</button>
       </div>
     </div>
     <footer>
-      <button v-if="cameras.length > 1" type="button" class="switch-camera" :disabled="starting || capturing" @click="switchCamera"><span class="material-symbols-outlined" aria-hidden="true">flip_camera_ios</span>Ganti kamera</button>
-      <button type="button" class="capture-photo" :disabled="!ready || starting || capturing" @click="capture"><span class="material-symbols-outlined" aria-hidden="true">photo_camera</span>{{ capturing ? 'Mengambil foto...' : 'Jepret foto' }}</button>
-      <p>Hasil foto langsung ditampilkan di catatanmu.</p>
+      <button v-if="cameras.length > 1" type="button" class="switch-camera" :disabled="starting || capturing" @click="switchCamera"><span class="material-symbols-outlined" aria-hidden="true">flip_camera_ios</span>{{ t("Ganti kamera") }}</button>
+      <button type="button" class="capture-photo" :disabled="!ready || starting || capturing" @click="capture"><span class="material-symbols-outlined" aria-hidden="true">photo_camera</span>{{ capturing ? t('Mengambil foto...') : t('Jepret foto') }}</button>
+      <p>{{ t("Hasil foto langsung ditampilkan di catatanmu.") }}</p>
     </footer>
   </BaseModal>
 </template>
@@ -211,6 +214,7 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .camera-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: 1rem; text-align: center; background: #101513; }
 .camera-placeholder > .material-symbols-outlined { font-size: 2rem; color: #74d9cb; }
+html.theme-dark .camera-placeholder > .material-symbols-outlined { color: var(--teal); }
 .camera-placeholder p { margin: .25rem 0; font-size: .9rem; font-weight: 700; }
 .camera-placeholder > span:last-child { font-size: .73rem; line-height: 1.5; }
 .camera-live { position: absolute; top: .7rem; left: .7rem; display: flex; align-items: center; gap: .35rem; padding: .35rem .55rem; border-radius: 999px; background: rgb(0 0 0 / 65%); font-size: .7rem; }

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f2ff">
+  <meta name="description" content="Pratinjau enam tema Dompet Santai dengan ilustrasi clay 3D dan UI modern.">
+  <title>Galeri Clay 3D — Dompet Santai</title>
+  <style>
+    :root { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #302d43; background: #f6f2ff; font-synthesis: none; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; background: radial-gradient(ellipse at 8% 2%, #ffffff 0, transparent 34%), radial-gradient(ellipse at 96% 18%, #efe7ff 0, transparent 30%), #f6f2ff; }
+    button { font: inherit; }
+    .gallery { max-width: 1440px; margin: auto; padding: 32px clamp(16px, 4vw, 56px) 56px; }
+    .intro { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 24px; }
+    .eyebrow { margin: 0 0 8px; color: #7964bd; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 0; color: #302d43; font-size: clamp(26px, 4vw, 40px); letter-spacing: -.04em; }
+    .intro-copy { max-width: 640px; margin: 10px 0 0; color: #77728c; line-height: 1.6; }
+    .sample-note { flex: 0 0 auto; padding: 11px 16px; border: 1px solid #e9e0f6; border-radius: 999px; color: #66598f; background: linear-gradient(145deg,#fff,#f5efff); box-shadow: 5px 6px 14px #503c7312, inset 0 1px 0 #fff; font-size: 12px; font-weight: 750; }
+    .sample-note:hover { color: #5732a4; border-color: #b7a6e7; }
+    .style-picker { display: grid; grid-template-columns: repeat(6, minmax(120px, 1fr)); gap: 10px; margin: 22px 0 16px; }
+    .style-button { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 10px 12px; border: 1px solid #ebe5f4; border-radius: 18px; color: #48435e; background: linear-gradient(145deg,#fff,#f9f6ff); box-shadow: 5px 6px 13px #59477412, inset 0 1px 0 #fff; text-align: left; cursor: pointer; transition: .18s ease; }
+    .style-button:hover { border-color: #b7a6e7; transform: translateY(-2px); box-shadow: 7px 9px 18px #59477419, inset 0 1px 0 #fff; }
+    .style-button[aria-pressed="true"] { border-color: #aa98dc; box-shadow: 0 0 0 2px #aa98dc22, 5px 6px 13px #59477415, inset 0 1px 0 #fff; color: #56438a; }
+    .style-button strong { display: block; font-size: 12px; line-height: 1.25; }
+    .style-button small { display: block; margin-top: 3px; color: #77839a; font-size: 10px; }
+    .swatch { width: 26px; height: 26px; flex: 0 0 26px; border-radius: 10px; background: var(--swatch, #8070cc); box-shadow: inset 0 2px 3px #ffffff82, inset 0 -3px 5px #00000012, 0 3px 6px #3127461c; }
+    .preview-wrap { position: relative; overflow: hidden; border: 1px solid #e8e1f1; border-radius: 27px; background: var(--canvas); box-shadow: 0 24px 65px #3c2f5919, 0 5px 14px #3c2f590a, inset 0 1px 0 #fff; transition: background .2s, border-color .2s; }
+    .app { --canvas: #f5f7fc; --surface: #fff; --surface-alt: #edf3ff; --ink: #202c43; --muted: #657189; --line: #dce3ef; --primary: #233b6e; --primary-ink: #fff; --soft: #edf3ff; --green: #398767; --red: #b4513d; --shadow: 0 8px 22px #2434500e, 0 2px 5px #24345008; color: var(--ink); background: var(--canvas); }
+    .app[data-style="gradient"] { --canvas: #f7f2ff; --surface: #fff; --surface-alt: #f1eaff; --ink: #382b4e; --muted: #796c8d; --line: #e9def7; --primary: #8556d7; --primary-ink: #fff; --soft: #eee4ff; --shadow: 0 9px 24px #6334b91a, 0 2px 5px #6334b910; }
+    .app[data-style="minimal"] { --canvas: #f5f7fc; --surface: #fff; --surface-alt: #edf3ff; --ink: #202c43; --muted: #657189; --line: #dce3ef; --primary: #233b6e; --primary-ink: #fff; --soft: #edf3ff; --shadow: 0 5px 17px #2434500b; }
+    .app[data-style="dark"] { --canvas: #1b1a26; --surface: #272533; --surface-alt: #333040; --ink: #f6f1ff; --muted: #b4acc4; --line: #454052; --primary: #a18bea; --primary-ink: #241d39; --soft: #39314d; --green: #83d7b0; --red: #ffaaa0; --shadow: 0 9px 25px #0005; color-scheme: dark; }
+    .app[data-style="neo"] { --canvas: #e9e8f4; --surface: #f0eff8; --surface-alt: #e8e7f2; --ink: #36354e; --muted: #73728b; --line: #dfdeed; --primary: #7774b9; --primary-ink: #fff; --soft: #e3e2f3; --shadow: 7px 8px 18px #c9c8d7, -7px -7px 18px #fff; }
+    .app[data-style="nature"] { --canvas: #f1f8f1; --surface: #fff; --surface-alt: #eaf4e9; --ink: #2c4237; --muted: #708578; --line: #dfebdf; --primary: #5b9a78; --primary-ink: #fff; --soft: #e5f2e7; --green: #347a55; --shadow: 0 9px 23px #315d3110, 0 2px 5px #315d3108; }
+    .app[data-style="illustration"] { --canvas: #fff6ef; --surface: #fff; --surface-alt: #fff0e4; --ink: #47352f; --muted: #8a746a; --line: #f1e2d9; --primary: #e89163; --primary-ink: #fff; --soft: #ffecdf; --green: #438465; --shadow: 0 9px 23px #84421b11, 0 2px 5px #84421b08; }
+    .app-frame { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 650px; }
+    .sidebar { padding: 22px 16px; border-right: 1px solid var(--line); background: linear-gradient(180deg,var(--surface),var(--canvas)); }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 3px 9px 24px; font-size: 16px; font-weight: 850; letter-spacing: -.03em; }
+    .brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid #ffffffb0; border-radius: 12px; color: var(--primary); background: linear-gradient(145deg,#fff,var(--soft)); box-shadow: 4px 5px 10px #44375e16, inset 0 2px 3px #fff; font-size: 18px; }
+    .nav-label { padding: 6px 10px; color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .nav { display: grid; gap: 5px; }
+    .nav button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 11px 12px; border: 1px solid transparent; border-radius: 13px; color: var(--muted); background: transparent; text-align: left; cursor: pointer; font-size: 13px; font-weight: 650; transition: .16s ease; }
+    .nav button:hover { background: var(--surface-alt); color: var(--ink); }
+    .nav button[aria-current="page"] { border-color: #ffffffb0; color: var(--primary); background: linear-gradient(145deg,#fff,var(--soft)); box-shadow: 4px 5px 11px #44375e12, inset 0 1px 2px #fff; font-weight: 800; }
+    .nav-icon { width: 20px; text-align: center; font-size: 16px; }
+    .sidebar-bottom { margin-top: 32px; padding: 14px 12px; border: 1px solid var(--line); border-radius: 14px; color: var(--muted); font-size: 11px; line-height: 1.55; }
+    .main { min-width: 0; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; min-height: 72px; padding: 14px clamp(18px, 4vw, 44px); border-bottom: 1px solid var(--line); background: linear-gradient(180deg,var(--surface),color-mix(in srgb,var(--surface) 86%,var(--canvas))); }
+    .crumb { color: var(--muted); font-size: 12px; }
+    .user { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 750; }
+    .avatar { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid #ffffffa8; border-radius: 50%; color: var(--primary); background: linear-gradient(145deg,#fff,var(--soft)); box-shadow: 3px 4px 8px #44375e16, inset 0 1px 2px #fff; }
+    .content { max-width: 1120px; margin: auto; padding: clamp(20px, 4vw, 42px); }
+    .welcome { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+    .welcome h2 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -.04em; }
+    .welcome p { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
+    .date-chip { padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); background: var(--surface); font-size: 11px; white-space: nowrap; }
+    .hero { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; min-height: 178px; margin-bottom: 18px; padding: 24px 28px; border: 1px solid #ffffff7a; border-radius: 22px; color: var(--primary-ink); background: linear-gradient(145deg,color-mix(in srgb,var(--primary) 76%,#fff),var(--primary) 54%,color-mix(in srgb,var(--primary) 78%,#543f83)); box-shadow: 0 13px 24px color-mix(in srgb,var(--primary) 20%,transparent), inset 0 2px 3px #ffffff52, inset 0 -3px 6px #0000000d; }
+    .hero::after { content: ""; position: absolute; right: 7%; top: -52px; width: 210px; height: 210px; border: 1px solid currentColor; border-radius: 50%; opacity: .12; box-shadow: 0 0 0 24px #ffffff0a, 0 0 0 48px #ffffff0a; }
+    .hero-label { opacity: .78; font-size: 11px; font-weight: 650; }
+    .hero-value { margin: 7px 0 0; font-size: clamp(25px, 4vw, 36px); font-weight: 850; letter-spacing: -.04em; }
+    .hero-foot { margin: 8px 0 0; opacity: .8; font-size: 11px; }
+    .hero-cta { position: relative; z-index: 2; padding: 11px 15px; border: 1px solid #ffffffc9; border-radius: 13px; color: var(--primary); background: linear-gradient(145deg,#fff,#f5f0ff); box-shadow: 0 5px 11px #30244a24, inset 0 2px 3px #fff; font-size: 12px; font-weight: 800; white-space: nowrap; cursor: pointer; transition: transform .16s ease, box-shadow .16s ease; }
+    .hero-cta:hover { transform: translateY(-2px); box-shadow: 0 8px 14px #30244a2b, inset 0 2px 3px #fff; }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; margin-bottom: 18px; }
+    .card { border: 1px solid color-mix(in srgb,var(--line) 78%,#fff); border-radius: 19px; background: linear-gradient(145deg,var(--surface),color-mix(in srgb,var(--surface) 93%,var(--canvas))); box-shadow: var(--shadow), inset 0 1px 0 #ffffffb8; }
+    .app[data-style="minimal"] .metric { border-color: #b34b20; }
+    .metric { min-height: 116px; padding: 17px; }
+    .metric-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; }
+    .metric-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: var(--primary); background: var(--soft); font-size: 14px; }
+    .metric-value { display: block; margin-top: 12px; font-size: clamp(16px, 2vw, 21px); font-weight: 820; letter-spacing: -.03em; }
+    .metric-hint { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; }
+    .lower-grid { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(220px,.8fr); gap: 14px; }
+    .section-card { padding: 18px; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .section-head h3 { margin: 0; font-size: 14px; }
+    .link-button { padding: 0; border: 0; color: var(--primary); background: transparent; font-size: 11px; font-weight: 750; cursor: pointer; }
+    .transaction { display: flex; align-items: center; gap: 11px; padding: 12px 0; border-top: 1px solid var(--line); }
+    .transaction-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; border-radius: 11px; color: var(--primary); background: var(--soft); }
+    .transaction-name { flex: 1; min-width: 0; }
+    .transaction-name strong, .transaction-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .transaction-name strong { font-size: 11px; }
+    .transaction-name small { margin-top: 4px; color: var(--muted); font-size: 10px; }
+    .amount { color: var(--red); font-size: 11px; font-weight: 800; white-space: nowrap; }
+    .budget-line { margin-top: 17px; }
+    .budget-copy { display: flex; justify-content: space-between; gap: 8px; font-size: 10px; }
+    .budget-copy span:last-child { color: var(--muted); }
+    .progress { overflow: hidden; height: 7px; margin-top: 8px; border-radius: 99px; background: var(--surface-alt); }
+    .progress i { display: block; width: 62%; height: 100%; border-radius: inherit; background: var(--primary); }
+    .mobile-nav { display: none; }
+    .style-caption { display: flex; justify-content: space-between; gap: 16px; padding: 14px 4px 0; color: #64728b; font-size: 12px; line-height: 1.5; }
+    .style-caption strong { color: #2f405d; }
+    .login-preview { display: none; }
+    .app[data-style="neo"] .card, .app[data-style="neo"] .hero { border: 0; box-shadow: var(--shadow); }
+    .app[data-style="neo"] .hero { color: var(--ink); background: var(--surface); }
+    .app[data-style="nature"] .hero { background: radial-gradient(ellipse at 90% 10%, #b8deb842, transparent 40%), var(--primary); }
+    .app[data-style="nature"] .brand-mark { border-radius: 50% 50% 45% 15%; }
+    .app[data-style="illustration"] .hero::before { content: "☀"; position: absolute; right: 13%; top: 12px; color: #fff8; font-size: 70px; }
+    .app[data-style="gradient"] .hero { background: linear-gradient(120deg, #7651c9, #9b7ce4 65%, #c0a9f1); }
+    .app[data-style="dark"] .hero { background: linear-gradient(120deg, #353047, #5c4b8c 66%, #7865ad); }
+    /* A lightweight CSS clay mascot keeps this prototype fully self-contained. */
+    .hero-art { position: absolute; z-index: 1; top: 7px; right: 29%; width: 152px; height: 162px; pointer-events: none; }
+    .clay-glow { position: absolute; left: 12px; top: 22px; width: 134px; height: 122px; border-radius: 50%; background: radial-gradient(ellipse,#ffffff5c 0,#ffffff20 42%,transparent 72%); filter: blur(2px); }
+    .clay-pig { position: absolute; left: 28px; top: 42px; width: 98px; height: 86px; border: 1px solid #ffffffa1; border-radius: 45% 48% 43% 44%; background: linear-gradient(145deg,#fff4f3 0%,#f5c1c3 38%,#dc8e9e 100%); box-shadow: inset 7px 7px 12px #fff9, inset -8px -10px 13px #ae5e722b, 0 13px 15px #35264b38; transform: rotate(-7deg); }
+    .clay-pig::before,.clay-pig::after { content:""; position:absolute; top:-15px; width:27px; height:32px; border:1px solid #ffffff99; border-radius:70% 35% 48% 36%; background:linear-gradient(145deg,#fff0ef,#eaa7b1 76%); box-shadow:inset 4px 4px 7px #fff9, 2px 4px 5px #9e596328; }
+    .clay-pig::before { left:10px; transform:rotate(-20deg); }
+    .clay-pig::after { right:9px; transform:rotate(27deg) scaleX(-1); }
+    .pig-eyes { position:absolute; z-index:2; top:28px; left:24px; display:flex; gap:22px; }
+    .pig-eyes i { width:7px; height:9px; border-radius:50%; background:linear-gradient(135deg,#55404e,#211b2a); box-shadow:1px 1px 1px #fff8; }
+    .pig-snout { position:absolute; z-index:2; top:43px; left:36px; display:flex; align-items:center; justify-content:center; gap:9px; width:31px; height:21px; border:1px solid #fff9; border-radius:50%; background:linear-gradient(145deg,#f7bdc5,#df8495); box-shadow:inset 2px 3px 5px #fff9,0 3px 4px #9e596328; }
+    .pig-snout i { width:4px; height:7px; border-radius:50%; background:#a75068; }
+    .pig-cheek { position:absolute; top:45px; width:12px; height:7px; border-radius:50%; background:#f08c9a80; filter:blur(2px); }
+    .pig-cheek.left { left:13px; } .pig-cheek.right { right:13px; }
+    .pig-slot { position:absolute; top:12px; left:35px; width:28px; height:5px; border-radius:9px; background:#bd7b8c; box-shadow:inset 0 2px 3px #713f555c,0 1px 0 #fff8; }
+    .pig-foot { position:absolute; bottom:-7px; width:24px; height:18px; border-radius:40% 40% 50% 50%; background:linear-gradient(145deg,#f5bdc0,#cf7c8d); box-shadow:inset 3px 3px 5px #fff8,0 5px 5px #35264b25; }
+    .pig-foot.left { left:15px; } .pig-foot.right { right:12px; }
+    .clay-coin { position:absolute; z-index:3; right:4px; top:23px; display:grid; place-items:center; width:36px; height:36px; border:1px solid #fffbd0; border-radius:50%; color:#9d6b29; background:linear-gradient(145deg,#fff6bb,#f3c768 70%,#d99d3e); box-shadow:inset 4px 4px 6px #fff9, inset -3px -4px 6px #ac711b38,0 7px 10px #38294d30; font-size:12px; font-weight:900; transform:rotate(13deg); }
+    .clay-star { position:absolute; z-index:2; left:11px; top:28px; color:#fff8ce; text-shadow:0 3px 7px #4a367660; font-size:23px; }
+    .app[data-style="nature"] .clay-pig { background:linear-gradient(145deg,#efffdf,#b7dfa9 42%,#77b68b); }
+    .app[data-style="nature"] .clay-pig::before,.app[data-style="nature"] .clay-pig::after { background:linear-gradient(145deg,#f5ffe9,#a8d39d 76%); }
+    .app[data-style="nature"] .pig-snout { background:linear-gradient(145deg,#d8efc1,#8cc391); }
+    .app[data-style="illustration"] .clay-pig { background:linear-gradient(145deg,#fff2dc,#f8c38f 42%,#e99672); }
+    .app[data-style="illustration"] .clay-pig::before,.app[data-style="illustration"] .clay-pig::after { background:linear-gradient(145deg,#fff1d9,#f2b481 76%); }
+    .app[data-style="illustration"] .pig-snout { background:linear-gradient(145deg,#ffd9b7,#ec9c7a); }
+    .app[data-style="neo"] .clay-pig { box-shadow:inset 7px 7px 12px #fff, inset -8px -10px 13px #a4a3bd4d, 8px 10px 16px #c1c0d2; }
+    .app[data-style="dark"] .clay-glow { background:radial-gradient(ellipse,#decfff55 0,#ffffff12 43%,transparent 72%); }
+    .app[data-page="Riwayat"] .hero, .app[data-page="Anggaran"] .hero, .app[data-page="Tabungan"] .hero, .app[data-page="Pengaturan"] .hero { min-height: 110px; }
+    .app[data-page="Riwayat"] .hero-value, .app[data-page="Anggaran"] .hero-value, .app[data-page="Tabungan"] .hero-value, .app[data-page="Pengaturan"] .hero-value { font-size: 27px; }
+    @media (max-width: 900px) { .style-picker { grid-template-columns: repeat(3, minmax(0,1fr)); } .app-frame { grid-template-columns: 190px minmax(0,1fr); } }
+    @media (max-width: 640px) {
+      .gallery { padding: 24px 12px 36px; }
+      .intro { display: block; }
+      .sample-note { display: inline-block; margin-top: 14px; }
+      .style-picker { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; margin: 16px 0 12px; }
+      .style-button { min-height: 50px; padding: 8px; gap: 7px; }
+      .style-button strong { font-size: 10px; }
+      .style-button small { font-size: 9px; }
+      .swatch { width: 22px; height: 22px; flex-basis: 22px; }
+      .preview-wrap { border-radius: 17px; }
+      .app-frame { display: block; min-height: 0; padding-bottom: 64px; }
+      .sidebar { display: none; }
+      .topbar { min-height: 56px; padding: 10px 15px; }
+      .content { padding: 20px 14px; }
+      .welcome { align-items: start; }
+      .welcome p { max-width: 220px; line-height: 1.45; }
+      .date-chip { font-size: 9px; padding: 7px; }
+      .hero { min-height: 134px; padding: 18px; border-radius: 15px; }
+      .hero-art { right: 4%; transform: scale(.68); transform-origin: center right; opacity: .64; }
+      .hero-cta { padding: 9px; font-size: 10px; }
+      .hero-value { font-size: 25px; }
+      .metrics { gap: 7px; }
+      .metric { min-height: 104px; padding: 10px; border-radius: 12px; }
+      .metric-head { align-items: start; font-size: 9px; }
+      .metric-icon { width: 25px; height: 25px; flex-basis: 25px; }
+      .metric-value { font-size: 14px; margin-top: 10px; }
+      .metric-hint { font-size: 8px; line-height: 1.3; }
+      .lower-grid { grid-template-columns: 1fr; gap: 9px; }
+      .section-card { padding: 13px; border-radius: 13px; }
+      .mobile-nav { position: absolute; right: 0; bottom: 0; left: 0; display: flex; justify-content: space-around; width: 100%; max-width: 100%; height: 64px; padding: 5px 3px max(5px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+      .mobile-nav button { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 5px 3px; border: 0; border-radius: 9px; color: var(--muted); background: transparent; font-size: 8px; cursor: pointer; }
+      .mobile-nav button[aria-current="page"] { color: var(--primary); background: var(--soft); }
+      .mobile-nav span:first-child { font-size: 15px; }
+      .style-caption { display: block; padding: 10px 2px 0; font-size: 11px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <main class="gallery">
+    <header class="intro">
+      <div>
+      <p class="eyebrow">Eksplorasi visual · Dompet Santai</p>
+        <h1>Keuangan terasa lebih hangat</h1>
+        <p class="intro-copy">UI modern bertemu karakter clay 3D yang imut, cahaya lembut, dan bayangan realistis. Pilih palet tema untuk melihat enam suasana dengan struktur aplikasi yang sama.</p>
+      </div>
+      <a class="sample-note" href="tabungan-gradient.html">Coba rancangan Tabungan ↗</a>
+    </header>
+    <section class="style-picker" aria-label="Pilih gaya visual">
+      <button class="style-button" data-choice="gradient" aria-pressed="false"><i class="swatch" style="--swatch:linear-gradient(135deg,#713bd1,#b08df1)"></i><span><strong>01 · Gradient</strong><small>Ungu, aksen lembut</small></span></button>
+      <button class="style-button" data-choice="minimal" aria-pressed="true"><i class="swatch" style="--swatch:#233b6e"></i><span><strong>02 · Minimal Clean</strong><small>Biru velvet</small></span></button>
+      <button class="style-button" data-choice="dark" aria-pressed="false"><i class="swatch" style="--swatch:#38334f"></i><span><strong>03 · Dark Mode</strong><small>Malam lavender</small></span></button>
+      <button class="style-button" data-choice="neo" aria-pressed="false"><i class="swatch" style="--swatch:#a5a3d0"></i><span><strong>04 · Neumorphism</strong><small>Bayangan clay</small></span></button>
+      <button class="style-button" data-choice="nature" aria-pressed="false"><i class="swatch" style="--swatch:#5b9a78"></i><span><strong>05 · Nature</strong><small>Mint dan sage</small></span></button>
+      <button class="style-button" data-choice="illustration" aria-pressed="false"><i class="swatch" style="--swatch:#e89163"></i><span><strong>06 · Illustration</strong><small>Peach hangat</small></span></button>
+    </section>
+    <section id="preview" class="preview-wrap app" data-style="minimal" data-page="Beranda" aria-label="Pratinjau aplikasi Dompet Santai">
+      <div class="app-frame">
+        <aside class="sidebar">
+          <div class="brand"><span class="brand-mark">◈</span> Dompet Santai</div>
+          <div class="nav-label">Menu utama</div>
+          <nav class="nav" aria-label="Navigasi pratinjau">
+            <button data-page="Beranda" aria-current="page"><span class="nav-icon">⌂</span>Beranda</button>
+            <button data-page="Riwayat"><span class="nav-icon">↕</span>Riwayat</button>
+            <button data-page="Anggaran"><span class="nav-icon">▤</span>Anggaran</button>
+            <button data-page="Tabungan"><span class="nav-icon">◉</span>Tabungan</button>
+            <button data-page="Pengaturan"><span class="nav-icon">⚙</span>Pengaturan</button>
+          </nav>
+          <div class="sidebar-bottom">Catat dengan tenang, pahami keuangan sedikit demi sedikit.</div>
+        </aside>
+        <div class="main">
+          <header class="topbar"><span class="crumb">Dompet Santai&nbsp; / &nbsp;<b id="crumb">Beranda</b></span><span class="user"><span class="avatar">A</span>Halo, Alya</span></header>
+          <div class="content">
+            <div class="welcome"><div><h2 id="heading">Ringkasan keuangan</h2><p id="subheading">Hai Alya, ini gambaran keuanganmu hari ini.</p></div><span class="date-chip">◷ &nbsp; Senin, 7 Desember</span></div>
+            <section class="hero"><div><span class="hero-label" id="hero-label">Saldo keseluruhan</span><p class="hero-value" id="hero-value">Rp 4.850.000</p><p class="hero-foot" id="hero-foot">Terakhir diperbarui beberapa saat lalu</p></div><div class="hero-art" aria-hidden="true"><span class="clay-glow"></span><span class="clay-star">✦</span><div class="clay-pig"><span class="pig-slot"></span><span class="pig-eyes"><i></i><i></i></span><span class="pig-cheek left"></span><span class="pig-cheek right"></span><span class="pig-snout"><i></i><i></i></span><span class="pig-foot left"></span><span class="pig-foot right"></span></div><span class="clay-coin">Rp</span></div><button class="hero-cta" id="hero-cta">＋ Catat transaksi</button></section>
+            <section class="metrics" aria-label="Ringkasan"><article class="card metric"><div class="metric-head"><span>Uang aman dipakai</span><span class="metric-icon">✓</span></div><strong class="metric-value">Rp 3.950.000</strong><small class="metric-hint">Di luar dana tabungan</small></article><article class="card metric"><div class="metric-head"><span>Pengeluaran hari ini</span><span class="metric-icon">↘</span></div><strong class="metric-value">Rp 125.000</strong><small class="metric-hint">2 catatan hari ini</small></article><article class="card metric"><div class="metric-head"><span>Target tabungan</span><span class="metric-icon">◎</span></div><strong class="metric-value">2 target aktif</strong><small class="metric-hint">Progres terus bertambah</small></article></section>
+            <div class="lower-grid"><section class="card section-card"><div class="section-head"><h3 id="list-title">Catatan terbaru</h3><button class="link-button" data-goto="Riwayat">Lihat riwayat →</button></div><div class="transaction"><span class="transaction-icon">⌂</span><span class="transaction-name"><strong>Belanja kebutuhan</strong><small>Rumah tangga · Tunai</small></span><span class="amount">− Rp 85.000</span></div><div class="transaction"><span class="transaction-icon">☕</span><span class="transaction-name"><strong>Kopi sore</strong><small>Makanan · E-wallet</small></span><span class="amount">− Rp 40.000</span></div></section><section class="card section-card"><div class="section-head"><h3 id="side-title">Anggaran bulan ini</h3><button class="link-button" data-goto="Anggaran">Lihat →</button></div><div class="budget-line"><div class="budget-copy"><strong>Kebutuhan harian</strong><span>62%</span></div><div class="progress"><i></i></div><small class="metric-hint">Rp 1.240.000 dari Rp 2.000.000</small></div><div class="budget-line"><div class="budget-copy"><strong>Makan di luar</strong><span>38%</span></div><div class="progress"><i style="width:38%"></i></div><small class="metric-hint">Rp 380.000 dari Rp 1.000.000</small></div></section></div>
+          </div>
+        </div>
+      </div>
+      <nav class="mobile-nav" aria-label="Navigasi ponsel">
+        <button data-page="Beranda" aria-current="page"><span>⌂</span>Beranda</button><button data-page="Riwayat"><span>↕</span>Riwayat</button><button data-page="Anggaran"><span>▤</span>Anggaran</button><button data-page="Tabungan"><span>◉</span>Tabungan</button><button data-page="Pengaturan"><span>⚙</span>Pengaturan</button>
+      </nav>
+    </section>
+    <footer class="style-caption"><span><strong id="style-name">Minimal Clean</strong> — memakai permukaan putih, aksen biru velvet, dan garis hangat yang mengikuti tema aplikasi saat ini.</span><span>Prototipe mandiri · tidak mengubah aplikasi</span></footer>
+  </main>
+  <script>
+    const app = document.querySelector('#preview');
+    const styleNames = {
+      gradient: ['Gradient Style', 'Gradasi ungu memberi kilau lembut pada panel utama; maskot clay dan kartu berbayang menjaga kesan imut tetapi tetap rapi.'],
+      minimal: ['Minimal Clean', 'Palet biru dan permukaan putih mengikuti tema aplikasi sekarang; garis aksen hangat dan maskot clay memberi sentuhan yang lebih ramah.'],
+      dark: ['Dark Mode', 'Palet malam menjaga kontras, sementara cahaya lavender pada ilustrasi clay membuat tampilan tetap lembut.'],
+      neo: ['Neumorphism', 'Permukaan lembut dan bayangan clay dibuat berlapis; batas kontrol tetap jelas agar tombol mudah dikenali.'],
+      nature: ['Nature Inspired', 'Aksen hijau mewarnai maskot dan permukaan tanpa memenuhi halaman dengan ornamen.'],
+      illustration: ['Illustration Style', 'Warna peach dan maskot clay memberi kesan ramah, cocok untuk sambutan dan keadaan kosong.']
+    };
+    const pages = {
+      Beranda: ['Ringkasan keuangan', 'Hai Alya, ini gambaran keuanganmu hari ini.', 'Saldo keseluruhan', 'Rp 4.850.000', 'Terakhir diperbarui beberapa saat lalu', '＋ Catat transaksi', 'Catatan terbaru', 'Anggaran bulan ini'],
+      Riwayat: ['Riwayat transaksi', 'Telusuri pemasukan dan pengeluaranmu.', 'Transaksi bulan ini', 'Rp 1.240.000', '12 transaksi tercatat', 'Unduh CSV', 'Transaksi terbaru', 'Ringkasan bulan ini'],
+      Anggaran: ['Anggaran bulanan', 'Pantau batas belanja setiap kategori.', 'Total anggaran', 'Rp 3.000.000', '62% sudah digunakan', '＋ Tambah anggaran', 'Kategori anggaran', 'Pemakaian bulan ini'],
+      Tabungan: ['Target tabungan', 'Simpan sedikit demi sedikit untuk tujuanmu.', 'Total tabungan', 'Rp 900.000', 'Tersebar pada 2 target aktif', '＋ Target baru', 'Target aktif', 'Aktivitas tabungan'],
+      Pengaturan: ['Pengaturan akun', 'Atur profil, dompet, dan pengingat.', 'Preferensi akun', 'Alya Putri', 'Data tersinkron di akun ini', 'Edit profil', 'Profil dan dompet', 'Pengingat']
+    };
+    document.querySelectorAll('[data-choice]').forEach(button => button.addEventListener('click', () => {
+      const style = button.dataset.choice;
+      app.dataset.style = style;
+      document.querySelectorAll('[data-choice]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      document.querySelector('#style-name').textContent = styleNames[style][0];
+      document.querySelector('.style-caption span').innerHTML = '<strong id="style-name">' + styleNames[style][0] + '</strong> — ' + styleNames[style][1];
+    }));
+    function selectPage(page) {
+      app.dataset.page = page;
+      const info = pages[page];
+      ['heading','subheading','hero-label','hero-value','hero-foot','hero-cta','list-title','side-title'].forEach((id, index) => document.getElementById(id).textContent = info[index]);
+      document.querySelector('#crumb').textContent = page;
+      document.querySelectorAll('[data-page]').forEach(button => button.setAttribute('aria-current', String(button.dataset.page === page) === 'true' ? 'page' : 'false'));
+    }
+    document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => selectPage(button.dataset.page)));
+    document.querySelectorAll('[data-goto]').forEach(button => button.addEventListener('click', () => selectPage(button.dataset.goto)));
+    document.querySelector('#hero-cta').addEventListener('click', () => alert('Pratinjau visual saja — tombol ini belum terhubung ke fitur aplikasi.'));
+  </script>
+</body>
+</html>
