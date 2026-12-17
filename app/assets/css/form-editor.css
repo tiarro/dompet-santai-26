@@ -1,0 +1,77 @@
+.form-editor { padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); color: var(--ink); }
+.form-editor::backdrop { background: rgb(0 0 0 / 55%); }
+.form-editor[open] { display: flex; flex-direction: column; }
+.form-editor__form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.form-editor__fields { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 1.25rem 1.5rem; }
+.form-editor__fieldset { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: .95rem; margin: 0; padding: 0; border: 0; }
+.form-editor__field { display: grid; min-width: 0; align-content: start; gap: .45rem; }
+.form-editor__field-label { display: flex; align-items: center; gap: .45rem; font-size: .75rem; font-weight: 750; line-height: 1.35; }
+.form-editor__field-label .material-symbols-outlined { color: var(--teal); font-size: 1rem; }
+.form-editor .form-editor__field > input,
+.form-editor .form-editor__select > select,
+.form-editor .form-editor__amount-input .rupiah-entry {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding: .65rem .85rem;
+  border: 1px solid var(--field-border, var(--line));
+  border-radius: .75rem;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-size: .8125rem;
+}
+.form-editor__field > input::placeholder { color: var(--muted); }
+.form-editor__select { position: relative; display: block; min-width: 0; }
+.form-editor .form-editor__select > select { appearance: none; padding-inline-end: 2.2rem; text-overflow: ellipsis; }
+.form-editor__select > .material-symbols-outlined { position: absolute; inset: 50% .75rem auto auto; transform: translateY(-50%); color: var(--teal); font-size: 1.2rem; pointer-events: none; }
+
+.form-editor__amount-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: .45rem .65rem;
+  padding: .9rem;
+  border: 1px solid color-mix(in srgb, var(--teal) 27%, var(--line));
+  border-radius: 1rem;
+  background: var(--teal-soft);
+}
+.form-editor__amount-panel--with-option {
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(44%, 11rem));
+}
+.form-editor__amount-panel--with-option > .form-editor__field-label { grid-column: 1 / -1; }
+
+.form-editor .form-editor__amount-input .rupiah-entry { padding-block: 0; }
+.form-editor .form-editor__amount-input .rupiah-entry--invalid { border-color: var(--danger); }
+.form-editor__amount-input .rupiah-prefix { color: var(--teal-dark); font-weight: 800; }
+.form-editor .form-editor__amount-input .rupiah-entry > input { font-size: .8125rem; font-weight: 750; }
+
+.form-editor__error {
+  margin: 0;
+  padding: .7rem .85rem;
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--line));
+  border-radius: .75rem;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+  font-size: .8rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.form-editor :is(button, input, select):focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.form-editor .rupiah-entry input:focus-visible { outline: 0; }
+
+.form-editor__footer { flex: none; padding: 1rem 1.5rem; border-top: 1px solid var(--line); background: var(--surface); }
+.form-editor__footer-actions { display: grid; width: min(100%, 22rem); margin-inline-start: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.form-editor .form-editor__footer button { display: flex; min-height: 3rem; align-items: center; justify-content: center; gap: .4rem; padding: .55rem .7rem; border-radius: .75rem; font-size: .875rem; font-weight: 800; }
+.form-editor__footer .material-symbols-outlined { font-size: 1.125rem; }
+
+@media (width < 640px) {
+  .form-editor { --modal-gutter: 0px; margin: auto 0 0; border-bottom: 0; border-radius: 1.4rem 1.4rem 0 0; }
+  .form-editor__fields { padding: 1rem 1.1rem; }
+  .form-editor__footer { padding: .9rem 1.1rem max(.9rem, env(safe-area-inset-bottom)); }
+  .form-editor__footer-actions { width: 100%; }
+}
+@media (forced-colors: active) {
+  .form-editor .form-editor__select > select { appearance: auto; }
+  .form-editor__select > .material-symbols-outlined { display: none; }
+}

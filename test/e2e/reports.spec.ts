@@ -22,8 +22,10 @@ async function seed(page: Page, notes: MoneyNote[]) {
 }
 
 async function download(page: Page) {
+  const button = page.getByRole('button', { name: 'Unduh CSV', exact: true })
+  await expect(button.locator('.banner-download-icon[aria-hidden="true"]')).toBeVisible()
   const downloaded = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Unduh CSV', exact: true }).click()
+  await button.click()
   const file = await downloaded
   return { name: file.suggestedFilename(), csv: await readFile((await file.path())!, 'utf8') }
 }
@@ -54,7 +56,7 @@ test('all-date CSV is named explicitly and includes transactions outside the ren
   await seed(page, notes); await signInFinance(page)
   await page.getByRole('button', { name: 'Riwayat', exact: true }).click()
   await page.getByLabel('Periode riwayat').selectOption('all')
-  await expect(page.getByRole('navigation', { name: 'Halaman transaksi' }).getByRole('status')).toHaveText('1–20 dari 60 transaksi')
+  await expect(page.getByRole('navigation', { name: 'Halaman transaksi' }).getByRole('status')).toHaveText('1–20 dari 60')
   expect(await page.locator('.history-row').count()).toBeLessThan(25)
   const { name, csv } = await download(page)
   expect(name).toBe('laporan-transaksi-semua-tanggal.csv')

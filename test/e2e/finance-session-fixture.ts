@@ -29,7 +29,7 @@ export async function signInFinance(page: Page, owner = financeOwner) {
   await page.waitForFunction(() => (document.querySelector('#__nuxt') as any)?.__vue_app__?.$nuxt?.isHydrating === false)
   await page.getByLabel('Alamat email').fill(user.email)
   await page.getByLabel('Kata sandi', { exact: true }).fill('test-password-123')
-  await page.getByRole('button', { name: 'Masuk ke Dompet Santai', exact: true }).click()
+  await page.getByRole('button', { name: 'Masuk', exact: true }).click()
   await expect(page.getByTestId('page-title')).toHaveText('Dompet Santai', { timeout: 15000 })
   await page.addStyleTag({ content: '#nuxt-devtools-container { display:none !important }' })
 }

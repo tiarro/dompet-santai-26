@@ -40,18 +40,18 @@ const { supported, permission, enabled, busy, configured, error, notice, timezon
 
 <style scoped>
 .device-push { box-sizing: border-box; margin-top: .8rem; padding: 1rem; border: 1px solid var(--line); border-radius: .9rem; }
-h4 { margin: 0 0 .5rem; font-size: .9rem; }
-p { font-size: .8rem; color: var(--muted); line-height: 1.7; overflow-wrap: anywhere; }
+h4 { margin: 0 0 .5rem; font-size: var(--settings-subtitle-size, .9rem); }
+p { font-size: var(--settings-copy-size, .8rem); color: var(--muted); line-height: 1.7; overflow-wrap: anywhere; }
 .push-active,[role=status] { color: var(--teal); }
 [role=alert] { color: var(--danger); }
 .push-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-button { min-height: 2.75rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--surface); color: var(--ink); font: inherit; font-size: .8rem; cursor: pointer; }
+button { min-height: 2.75rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--surface); color: var(--ink); font: inherit; font-size: var(--settings-label-size, .8rem); cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 button:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
-.push-actions .push-enable { display: inline-flex; box-sizing: border-box; align-items: center; justify-content: center; gap: .6rem; min-height: 3rem; max-width: 100%; padding: .75rem 1.1rem; border-radius: .75rem; color: #fff; font-size: .875rem; font-weight: 800; text-align: center; }
+.push-actions .push-enable { display: inline-flex; box-sizing: border-box; align-items: center; justify-content: center; gap: .6rem; min-height: 3rem; max-width: 100%; padding: .75rem 1.1rem; border-radius: .75rem; color: #fff; font-size: var(--settings-label-size, .875rem); font-weight: 800; text-align: center; }
 .push-enable > .material-symbols-outlined { flex: none; font-size: 1.25rem; }
 .push-enable > span:last-child { min-width: 0; overflow-wrap: anywhere; }
-.device-push .push-actions .push-enable.primary:hover:not(:disabled) { color: #000; }
+:global(html.theme-dark) .device-push .push-actions .push-enable.primary:hover:not(:disabled) { color: #000; }
 .push-enable:disabled { box-shadow: none; }
 @media (max-width: 640px) {
   .push-actions .push-enable { width: 100%; }

@@ -1,5 +1,5 @@
 import { defaultCategories, type CustomCategory } from '~/utils/categories'
-import { defaultSettings, type AppSettings } from '~/utils/settings'
+import { defaultSettings, readSettings, type AppSettings } from '~/utils/settings'
 import { noteAccounts, type MoneyNote } from '~/utils/notes'
 import { emptySavings, type SavingsState } from '~/utils/savings'
 import type { MonthlyBudget } from '~/utils/budgets'
@@ -370,16 +370,16 @@ export function useCloudFinance() {
     }
   }
 
-  async function saveOnboarding(input: { username: string; goal: string; payday: string; balance: number; accounts: string[] }) {
-    const spendableAccounts = input.accounts.filter(account => account !== 'savings')
-    const balanceAccount = spendableAccounts[0] ?? 'cash'
-    const openingBalances = Object.fromEntries(noteAccounts.map(account => [account.id, 0]))
-    openingBalances[balanceAccount] = input.balance
-    const activeAccounts = spendableAccounts.length ? spendableAccounts : ['cash']
+  async function saveOnboarding(input: { username: string; goal: string; payday: string; openingBalances: Record<string, number> }) {
+    if (!Object.hasOwn(input.openingBalances, 'cash')) throw new Error('Masukkan saldo awal Tunai, atau isi 0 jika belum ada saldo.')
+    const activeAccounts = noteAccounts.filter(account => account.id !== 'savings' && Object.hasOwn(input.openingBalances, account.id)).map(account => account.id)
+    const openingBalances = Object.fromEntries(noteAccounts.map(account => [account.id, activeAccounts.includes(account.id) ? input.openingBalances[account.id] : 0]))
+    const settings = readSettings(JSON.stringify({ ...state.value.data.settings, openingBalances, activeAccounts }))
+    const onboardingBalance = Object.values(settings.openingBalances).reduce((total, balance) => total + balance, 0)
     const next = {
       ...state.value.data,
-      profile: { ...state.value.data.profile, username: input.username, onboardingGoal: input.goal, payday: input.payday, onboardingBalance: input.balance, onboardingAccounts: input.accounts, onboardingCompleted: true },
-      settings: { ...state.value.data.settings, openingBalances, activeAccounts },
+      profile: { ...state.value.data.profile, username: input.username, onboardingGoal: input.goal, payday: input.payday, onboardingBalance, onboardingAccounts: activeAccounts, onboardingCompleted: true },
+      settings,
     }
     await save(next)
   }

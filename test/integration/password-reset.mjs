@@ -78,7 +78,7 @@ try {
   await page.getByRole('link', { name: 'Masuk dengan kata sandi baru', exact: true }).click()
   await page.getByLabel('Alamat email').fill(email)
   await page.getByLabel('Kata sandi', { exact: true }).fill(newPassword)
-  await page.getByRole('button', { name: 'Masuk ke Dompet Santai', exact: true }).click()
+  await page.getByRole('button', { name: 'Masuk', exact: true }).click()
   await expect(page.getByTestId('page-title')).toBeVisible({ timeout: 20000 })
   report.newPasswordLogin = true
   console.log('PASS live Auth: verified recovery page, password changed, local session cleared, old password rejected, new password login')

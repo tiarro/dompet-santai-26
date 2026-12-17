@@ -3,22 +3,26 @@ import { maxNoteAmount } from '~/utils/notes'
 import { parseRupiahInput } from '~/utils/rupiahInput'
 
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(defineProps<{ modelValue: string | number; minAmount?: number }>(), { minAmount: 0 })
+const props = withDefaults(defineProps<{ modelValue: string | number; minAmount?: number; disabled?: boolean }>(), { minAmount: 0 })
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+const invalidInput = defineModel<boolean>('invalid', { default: false })
 const { t } = useAppLanguage()
 const input = ref<HTMLInputElement | null>(null)
 const model = computed({
   get: () => Number.isNaN(props.modelValue) ? '' : String(props.modelValue),
   set: value => emit('update:modelValue', value),
 })
-const { display, invalid, beforeInput, onInput, onPaste } = useRupiahInput(model)
+const { display, invalid, beforeInput, onInput, onPaste } = useRupiahInput(model, invalidInput)
 const errorId = useId()
 const attrs = useAttrs()
 const inputAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filter(([key]) => key !== 'class')))
 const digits = computed(() => parseRupiahInput(model.value))
-const error = computed(() => invalid.value ? t('Nominal hanya boleh berisi angka tanpa desimal.')
-  : model.value !== '' && (digits.value === null || Number(digits.value) < props.minAmount || Number(digits.value) > maxNoteAmount)
-    ? t(props.minAmount === 0 ? 'Masukkan rupiah bulat dari 0 hingga 999.999.999.999.' : 'Isi nominal Rp1 sampai Rp999.999.999.999, tanpa desimal.') : '')
+const error = computed(() => {
+  if (props.disabled) return ''
+  if (invalid.value) return t('Nominal hanya boleh berisi angka tanpa desimal.')
+  if (model.value === '' || (digits.value !== null && Number(digits.value) >= props.minAmount && Number(digits.value) <= maxNoteAmount)) return ''
+  return t(props.minAmount === 0 ? 'Masukkan rupiah bulat dari 0 hingga 999.999.999.999.' : 'Isi nominal Rp1 sampai Rp999.999.999.999, tanpa desimal.')
+})
 watchEffect(() => input.value?.setCustomValidity(error.value))
 defineExpose({ focus: () => input.value?.focus(), reportValidity: () => input.value?.reportValidity() ?? true })
 </script>
@@ -31,6 +35,7 @@ defineExpose({ focus: () => input.value?.focus(), reportValidity: () => input.va
         v-bind="inputAttrs"
         ref="input"
         :value="display"
+        :disabled="disabled"
         type="text"
         inputmode="numeric"
         autocomplete="off"

@@ -1,5 +1,6 @@
 import type { Database } from '#shared/types/database'
 import { validateBill, type Bill, type BillDraft } from '~/utils/bills'
+import { validNoteDate } from '~/utils/notes'
 
 export function useBills() {
   const client = useSupabaseClient<Database>()
@@ -27,7 +28,7 @@ export function useBills() {
     } catch (reason) { if (request === generation && owner.value === id) error.value = message(reason) }
     finally { if (request === generation) loading.value = false }
   }
-  async function mutate(action: (id: string) => PromiseLike<{ error: unknown }>) {
+  async function mutate<Result extends { error: unknown }>(action: (id: string) => PromiseLike<Result>) {
     if (busy.value) return false
     const id = owner.value
     if (!id) throw new Error('Silakan masuk kembali.')
@@ -38,29 +39,33 @@ export function useBills() {
       if (result.error) throw result.error
       if (owner.value !== id) throw new Error('Akun berubah. Buka tagihan kembali.')
       await refresh()
-      return true
+      return result
     } catch (reason) { throw new Error(message(reason)) }
     finally { busy.value = false }
   }
   async function save(draft: BillDraft, original?: Bill) {
     validateBill(draft)
-    return mutate(async id => {
+    return Boolean(await mutate(async id => {
       const values = { ...draft, name: draft.name.trim(), anchor_day: original && original.due_on === draft.due_on ? original.anchor_day : Number(draft.due_on.slice(8)) }
       const query = original
         ? client.from('bill_reminders').update({ ...values, revision: original.revision + 1 }).eq('id', original.id).eq('user_id', id).eq('revision', original.revision).eq('status', 'pending')
         : client.from('bill_reminders').insert({ ...values, user_id: id })
       const { data, error } = await query.select('id')
       return { error: error || (!data?.length ? { code: '40001' } : null) }
-    })
+    }))
   }
   async function complete(bill: Bill) {
-    return mutate(() => client.rpc('complete_bill_reminder', { bill_id: bill.id, expected_revision: bill.revision }))
+    const result = await mutate(() => client.rpc('complete_bill_reminder', { bill_id: bill.id, expected_revision: bill.revision }))
+    if (!result) return false
+    const data = result.data
+    const nextDue = data && typeof data === 'object' && !Array.isArray(data) ? data.next_due : null
+    return { nextDue: validNoteDate(nextDue) ? nextDue : null }
   }
   async function remove(bill: Bill) {
-    return mutate(async id => {
+    return Boolean(await mutate(async id => {
       const { data, error } = await client.from('bill_reminders').delete().eq('id', bill.id).eq('user_id', id).eq('revision', bill.revision).select('id')
       return { error: error || (!data?.length ? { code: '40001' } : null) }
-    })
+    }))
   }
   let stop: (() => void) | undefined
   onMounted(() => {

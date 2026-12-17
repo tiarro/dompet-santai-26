@@ -12,9 +12,13 @@ function setTabButton(element: unknown, index: number) {
   if (typeof HTMLButtonElement !== 'undefined' && element instanceof HTMLButtonElement) tabButtons.value[index] = element
 }
 
+function focusTab(value: BillStatusTab, options?: FocusOptions) {
+  tabButtons.value[value === 'pending' ? 0 : 1]?.focus(options)
+}
+
 function select(value: BillStatusTab, focus = false) {
   emit('update:modelValue', value)
-  if (focus) nextTick(() => tabButtons.value[value === 'pending' ? 0 : 1]?.focus())
+  if (focus) nextTick(() => focusTab(value))
 }
 
 function onKeydown(event: KeyboardEvent, current: BillStatusTab) {
@@ -29,6 +33,8 @@ function onKeydown(event: KeyboardEvent, current: BillStatusTab) {
     select('paid', true)
   }
 }
+
+defineExpose({ focusTab })
 </script>
 
 <template>
@@ -38,7 +44,7 @@ function onKeydown(event: KeyboardEvent, current: BillStatusTab) {
       :ref="element => setTabButton(element, 0)"
       type="button"
       role="tab"
-      aria-controls="bill-list-panel"
+      aria-controls="bill-pending-panel"
       :aria-selected="props.modelValue === 'pending'"
       :tabindex="props.modelValue === 'pending' ? 0 : -1"
       @click="select('pending')"
@@ -52,7 +58,7 @@ function onKeydown(event: KeyboardEvent, current: BillStatusTab) {
       :ref="element => setTabButton(element, 1)"
       type="button"
       role="tab"
-      aria-controls="bill-list-panel"
+      aria-controls="bill-paid-panel"
       :aria-selected="props.modelValue === 'paid'"
       :tabindex="props.modelValue === 'paid' ? 0 : -1"
       @click="select('paid')"
@@ -71,4 +77,7 @@ button { display: inline-flex; flex: 1 0 auto; align-items: center; justify-cont
 button:hover { color: var(--teal); background: var(--teal-soft); }
 button[aria-selected="true"] { color: var(--teal-dark); background: var(--teal-pale); }
 button:focus-visible { outline: 3px solid var(--teal); outline-offset: -2px; }
+@media (max-width: 640px) {
+  button { font-size: .75rem; }
+}
 </style>

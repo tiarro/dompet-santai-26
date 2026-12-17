@@ -85,8 +85,8 @@ for (const scenario of [
         await expect(page).toHaveURL('http://localhost:3000' + scenario.destination)
         if (scenario.destination === '/') {
           await expect(page.getByTestId('page-title')).toHaveText('Dompet Santai')
-          await expect(page.locator('.desktop-sidebar__brand img')).toHaveAttribute('src', user.user_metadata.avatar_url)
-          await expect(page.locator('.desktop-sidebar__brand img')).toHaveJSProperty('naturalWidth', 32)
+          await expect(page.locator('.desktop-sidebar__brand .profile-trigger img')).toHaveAttribute('src', user.user_metadata.avatar_url)
+          await expect(page.locator('.desktop-sidebar__brand .profile-trigger img')).toHaveJSProperty('naturalWidth', 32)
         }
         else await expect(page.locator('#onboarding-nickname')).toHaveValue(scenario.profile === 'missing' ? 'Google User' : 'Existing user')
       }

@@ -32,7 +32,10 @@ const numberFormat = computed(() => new Intl.NumberFormat(locale.value))
         <span class="clay-coin">{{ t("Rp") }}</span>
       </div>
     </div>
-    <button v-if="count" class="banner-download" type="button" @click="emit('download')">{{ t("Unduh CSV") }}</button>
+    <button v-if="count" class="banner-download" type="button" @click="emit('download')">
+      <span class="banner-download-icon" aria-hidden="true">↓</span>
+      <span>{{ t("Unduh CSV") }}</span>
+    </button>
   </section>
 </template>
 
@@ -73,7 +76,9 @@ const numberFormat = computed(() => new Intl.NumberFormat(locale.value))
 .banner-copy .banner-amount { margin-block: .3rem; font-size: clamp(1.45rem, 3vw, 2rem); font-weight: 850; line-height: 1.2; letter-spacing: -.03em; }
 .banner-art { position: relative; align-self: stretch; pointer-events: none; }
 .clay-scene { position: absolute; bottom: -1.625rem; left: 50%; width: 152px; height: 132px; transform: translateX(-50%); }
-.banner-download { justify-self: end; min-height: 2.75rem; padding: .6rem 1rem; border: 1px solid #fff; border-radius: .8rem; background: #faf7ff; color: #6036ad; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; box-shadow: 0 .45rem .9rem rgb(56 26 102 / 16%); }
+.banner-download { display: inline-flex; align-items: center; justify-content: center; justify-self: end; gap: .4rem; min-height: 2.75rem; padding: .6rem 1rem; border: 1px solid #fff; border-radius: .8rem; background: #faf7ff; color: #6036ad; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; box-shadow: 0 .45rem .9rem rgb(56 26 102 / 16%); }
+.banner-download-icon { position: relative; flex: none; width: 1rem; height: 1rem; font-size: .95rem; line-height: .8rem; text-align: center; }
+.banner-download-icon::after { content: ''; position: absolute; inset: auto 0 0; height: .25rem; border: 1px solid currentColor; border-top: 0; border-radius: 0 0 .15rem .15rem; }
 .banner-download:hover { background: #eee6ff; }
 .banner-download:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

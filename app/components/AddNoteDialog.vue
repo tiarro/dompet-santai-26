@@ -1,6 +1,7 @@
 <script setup lang="ts">
 
 import BaseModal from './BaseModal.vue'
+import FormModalHeader from './FormModalHeader.vue'
 import RupiahInput from './RupiahInput.vue'
 import CategoryCreator from './CategoryCreator.vue'
 import type { CategoryCatalog, SaveCategory } from '~/utils/categories'
@@ -360,21 +361,15 @@ defineExpose({ open, edit, close })
 
 <template>
   <BaseModal ref="dialog" class="note-dialog" aria-labelledby="note-dialog-title" aria-describedby="note-dialog-description" @keydown.tab="trapFocus">
-    <div class="sheet-handle" aria-hidden="true" />
-    <header class="note-header">
-      <div class="note-heading">
-        <span class="heading-icon material-symbols-outlined" aria-hidden="true">edit_note</span>
-        <div>
-          <h2 id="note-dialog-title">{{ pendingMode ? t('Perbaiki Catatan Tertunda') : editing ? t('Ubah Catatan') : t('Tambah Catatan') }}</h2>
-          <p id="note-dialog-description">{{ t("Catat sebentar, tenang seharian.") }}</p>
-        </div>
-      </div>
-      <div class="note-actions">
-        <button type="button" class="close-note" :disabled="saving || budgetSaving" :aria-label="editing ? t('Tutup ubah catatan') : t('Tutup tambah catatan')" @click="requestClose">
-          <span class="material-symbols-outlined" aria-hidden="true">close</span>
-        </button>
-      </div>
-    </header>
+    <FormModalHeader
+      id-prefix="note-dialog"
+      :title="pendingMode ? t('Perbaiki Catatan Tertunda') : editing ? t('Ubah Catatan') : t('Tambah Catatan')"
+      :description="t('Catat sebentar, tenang seharian.')"
+      icon="edit_note"
+      :close-label="editing ? t('Tutup ubah catatan') : t('Tutup tambah catatan')"
+      :busy="saving || budgetSaving"
+      @close="requestClose"
+    />
 
     <form class="note-form" novalidate :aria-busy="saving" @submit.prevent="submit">
       <div class="note-fields">
@@ -547,15 +542,6 @@ defineExpose({ open, edit, close })
 .note-dialog[open] { display: flex; flex-direction: column; animation: note-enter .2s ease-out; }
 .note-dialog::backdrop { background: rgb(9 22 19 / 55%); backdrop-filter: blur(5px); }
 .note-dialog :is(button, input, select):focus-visible { outline: 2px solid var(--note-accent); outline-offset: 3px; }
-.sheet-handle { display: none; }
-.note-header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: .5rem; padding: 1.4rem 1.5rem 1.15rem; border-bottom: 1px solid var(--line); }
-.note-heading { display: flex; align-items: center; gap: .75rem; }
-.heading-icon { display: grid; place-items: center; width: 2.7rem; height: 2.7rem; flex: none; border-radius: .9rem; color: var(--note-accent); background: var(--note-selected); font-size: 1.6rem; }
-.note-heading h2 { margin: 0; font-size: 1.2rem; letter-spacing: -.04em; }
-.note-heading p { margin: .25rem 0 0; color: var(--muted); font-size: .72rem; }
-.note-actions { display: flex; align-items: center; }
-.close-note { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
-.close-note:hover { background: var(--canvas); }
 .note-form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .note-fields { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem 1.5rem; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -576,7 +562,8 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .field-help, .field-error { margin: .45rem 0 0; font-size: .72rem; line-height: 1.55; }
 .field-help { color: var(--muted); }
 .field-error { color: var(--danger); }
-.category-picker legend, .detail-field > label { margin-bottom: .65rem; font-size: .8rem; font-weight: 800; }
+.category-picker legend, .detail-field > label { margin-bottom: .65rem; font-weight: 800; }
+.category-picker legend { font-size: .8rem; }
 .required-dot { color: var(--note-accent); }
 .category-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; }
 .category-grid label { position: relative; display: flex; min-height: 4.9rem; align-items: center; justify-content: center; flex-direction: column; gap: .45rem; padding: .65rem .25rem; border: 1px solid var(--line); border-radius: .8rem; color: var(--muted); font-size: .71rem; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s; }
@@ -609,15 +596,16 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .balance-preview strong { color: var(--note-accent); overflow-wrap: anywhere; }
 .note-footer .insufficient-funds { display: flex; align-items: flex-start; gap: .5rem; margin: 0 0 .75rem; padding: .7rem; border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--surface)); border-radius: .65rem; background: color-mix(in srgb, var(--danger) 7%, var(--surface)); color: var(--danger); font-size: .74rem; line-height: 1.5; }
 .insufficient-funds > .material-symbols-outlined { flex: none; margin-top: .1rem; font-size: 1.15rem; }
-.detail-field > label { display: flex; align-items: center; justify-content: space-between; gap: .25rem; }
+.detail-field > label { display: flex; align-items: center; justify-content: space-between; gap: .25rem; font-size: .75rem; }
 .detail-field > label > span { color: var(--muted); font-size: .65rem; font-weight: 500; }
 .detail-control { display: flex; align-items: center; gap: .5rem; min-height: 2.85rem; padding: 0 .7rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--canvas); }
 .detail-control > span { color: var(--muted); font-size: 1.1rem; }
-.detail-control :is(select, input) { width: 100%; min-width: 0; min-height: 2.75rem; padding: 0; border: 0; color: var(--ink); background: transparent; font-size: .82rem; }
+.detail-control :is(select, input), .description-field > input { font-size: .8125rem; }
+.detail-control :is(select, input) { width: 100%; min-width: 0; min-height: 2.75rem; padding: 0; border: 0; color: var(--ink); background: transparent; }
 .detail-control select { cursor: pointer; }
 .detail-control option { color: var(--ink); background: var(--surface); }
 .description-field { position: relative; margin-top: 1.15rem; padding-bottom: 1.15rem; }
-.description-field > input { width: 100%; min-height: 2.85rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: .7rem; color: var(--ink); background: var(--canvas); font-size: .82rem; }
+.description-field > input { width: 100%; min-height: 2.85rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: .7rem; color: var(--ink); background: var(--canvas); }
 .description-field > input::placeholder { color: var(--muted); opacity: .8; }
 .character-count { position: absolute; right: 0; bottom: 0; color: var(--muted); font-size: .62rem; }
 .storage-note { display: flex; align-items: flex-start; gap: .45rem; margin: .7rem 0 0; color: var(--muted); font-size: .68rem; line-height: 1.6; }
@@ -637,17 +625,12 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 html.theme-dark .note-dialog { --note-accent: var(--teal); --note-on-accent: #211832; }
 @keyframes note-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @media (min-width: 64rem) { html.theme-dark .save-note { background: var(--teal); color: #fff; } }
-@media (max-width: 639px) {
+@media (width < 640px) {
   .note-dialog { --modal-gutter: 0px; margin: auto 0 0; border-bottom: 0; border-radius: 1.4rem 1.4rem 0 0; }
-  .sheet-handle { display: block; flex: none; width: 2.3rem; height: .25rem; margin: .6rem auto 0; border-radius: 1rem; background: var(--line); }
-  .note-header { padding: .8rem 1.1rem 1rem; }
-  .heading-icon { display: none; }
-  .note-heading h2 { font-size: 1.1rem; }
   .note-fields { padding: 1rem 1.1rem; }
   .note-footer { padding: .9rem 1.1rem max(.9rem, env(safe-area-inset-bottom)); }
   .amount-field { padding: 1.15rem 0; }
   .details-grid { gap: .6rem; }
-  .detail-control :is(input, select), .description-field > input { font-size: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) { .note-dialog[open] { animation: none; } .category-grid label { transition: none; } }
 </style>

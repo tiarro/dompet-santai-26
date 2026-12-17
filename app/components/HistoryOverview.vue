@@ -1,10 +1,11 @@
 <script setup lang="ts">
 
 import BaseModal from './BaseModal.vue'
+import HistoryReloadButton from './HistoryReloadButton.vue'
 import NumberedPagination from './NumberedPagination.vue'
 import HistorySummaryBanner from './HistorySummaryBanner.vue'
 import {
-  createHistoryIndex, filterHistoryIndex, historyCsvFilename, historyDateLabel as sourceHistoryDateLabel, historyRange,
+  createHistoryIndex, filterHistoryIndex, historyCsvFilename, historyDateLabel as sourceHistoryDateLabel, historyPageSize as pageSize, historyRange,
   historyRunningBalances, historyTotals, historyYesterday, parseHistoryAmount, validHistoryRange, type HistoryPeriod,
 } from '~/utils/history'
 import { maxNoteAmount, noteAccounts, noteFingerprint, type MoneyNote, type NoteType } from '~/utils/notes'
@@ -21,7 +22,8 @@ const props = defineProps<{
   remove: (note: MoneyNote) => void | Promise<void>
 }>()
 const emit = defineEmits<{ edit: [note: MoneyNote]; add: []; deleted: [note: MoneyNote] }>()
-const { online, loading, saving, refresh } = useCloudFinance()
+const { loading } = useCloudFinance()
+const listLoading = computed(() => !props.ready || loading.value)
 const period = ref<HistoryPeriod>('this-month')
 const query = ref('')
 const type = ref<NoteType | ''>('')
@@ -29,7 +31,13 @@ const account = ref('')
 const category = ref('')
 const from = ref(props.today.slice(0, 7) + '-01')
 const to = ref(props.today)
-const filtersOpen = ref(false)
+const inlineFiltersOpen = ref(false)
+const phoneFilters = ref(false)
+const filterSheetOpen = ref(false)
+const filterSheet = ref<InstanceType<typeof BaseModal> | null>(null)
+const filterTrigger = ref<HTMLButtonElement | null>(null)
+const searchInput = ref<HTMLInputElement | null>(null)
+const filterChips = ref<HTMLElement | null>(null)
 const minAmount = ref('')
 const maxAmount = ref('')
 const range = computed(() => period.value === 'custom' ? { from: from.value, to: to.value } : historyRange(period.value, props.today))
@@ -47,7 +55,6 @@ const filtered = computed(() => rangeValid.value && amountRangeValid.value ? fil
   amountFrom: amountFrom.value, amountTo: amountTo.value, ...range.value,
 }, props.today) : [])
 const totals = computed(() => historyTotals(filtered.value))
-const pageSize = 20
 const page = ref(1)
 const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)))
 const currentPage = computed(() => Math.min(page.value, pageCount.value))
@@ -74,31 +81,85 @@ function downloadCsv() {
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
-const activeFilters = computed(() => [
-  ...(period.value !== 'this-month' ? [{ key: 'period', label: t(periodLabels[period.value]) + (period.value === 'custom' ? ': ' + from.value + ' - ' + to.value : '') }] : []),
-  ...(query.value ? [{ key: 'query', label: t('Cari: ') + query.value }] : []),
-  ...(minAmount.value.trim() ? [{ key: 'min', label: t('Minimal ') + minAmount.value.trim() }] : []),
-  ...(maxAmount.value.trim() ? [{ key: 'max', label: t('Maksimal ') + maxAmount.value.trim() }] : []),
+const amountFilterLabel = computed(() => {
+  const minimum = amountFrom.value == null ? minAmount.value.trim() : formatRupiah(amountFrom.value)
+  const maximum = amountTo.value == null ? maxAmount.value.trim() : formatRupiah(amountTo.value)
+  if (minimum && maximum) return `${minimum}–${maximum}`
+  if (minimum) return t('Mulai {amount}', { amount: minimum })
+  return maximum ? t('Hingga {amount}', { amount: maximum }) : ''
+})
+const advancedFilters = computed(() => [
   ...(type.value ? [{ key: 'type', label: t(type.value === 'expense' ? 'Pengeluaran' : 'Pemasukan') }] : []),
   ...(account.value ? [{ key: 'account', label: t(noteAccounts.find(item => item.id === account.value)?.label ?? account.value) }] : []),
   ...(category.value ? [{ key: 'category', label: categoryOptions.value.find(item => item.value === category.value)?.label ?? category.value }] : []),
+  ...(amountFilterLabel.value ? [{ key: 'amount', label: amountFilterLabel.value }] : []),
+])
+const activeFilters = computed(() => [
+  ...(query.value.trim() ? [{ key: 'query', label: t('Cari: ') + query.value.trim() }] : []),
+  ...(period.value !== 'this-month' ? [{
+    key: 'period',
+    label: period.value === 'custom' && rangeValid.value
+      ? `${historyDateLabel(from.value)}–${historyDateLabel(to.value)}`
+      : t(periodLabels[period.value]),
+  }] : []),
+  ...advancedFilters.value,
 ])
 function clearFilter(key: string) {
   if (key === 'period') period.value = 'this-month'
   if (key === 'query') query.value = ''
-  if (key === 'min') minAmount.value = ''
-  if (key === 'max') maxAmount.value = ''
+  if (key === 'amount') { minAmount.value = ''; maxAmount.value = '' }
   if (key === 'type') type.value = ''
   if (key === 'account') account.value = ''
   if (key === 'category') category.value = ''
+  nextTick(() => (filterChips.value?.querySelector('button') ?? searchInput.value)?.focus())
 }
 function resetFilters() {
   period.value = 'this-month'; query.value = ''; type.value = ''; account.value = ''; category.value = ''
   minAmount.value = ''; maxAmount.value = ''
   from.value = props.today.slice(0, 7) + '-01'; to.value = props.today
 }
+function resetFromCard() {
+  resetFilters()
+  searchInput.value?.focus()
+}
 watch(type, () => {
   if (category.value && !categoryOptions.value.some(item => item.value === category.value)) category.value = ''
+})
+
+const dateRangeError = 'Pilih rentang tanggal yang valid sampai hari ini. Tanggal awal harus sebelum atau sama dengan tanggal akhir.'
+const amountRangeError = 'Masukkan nominal rupiah bulat yang valid. Nominal minimum harus lebih kecil atau sama dengan maksimum.'
+const sheetResultsLabel = computed(() => {
+  if (listLoading.value && !props.error) return t('Memuat riwayat...')
+  if (filtered.value.length === 1) return t('Lihat 1 transaksi')
+  return t('Lihat {count} transaksi', { count: filtered.value.length.toLocaleString(locale.value) })
+})
+
+async function toggleFilters() {
+  if (!phoneFilters.value) {
+    inlineFiltersOpen.value = !inlineFiltersOpen.value
+    return
+  }
+  filterSheetOpen.value = true
+  await nextTick()
+  if (filterSheetOpen.value) filterSheet.value?.showModal()
+}
+
+function closeFilterSheet(restoreFocus = true) {
+  if (!filterSheetOpen.value) return
+  filterSheet.value?.close()
+  filterSheetOpen.value = false
+  if (restoreFocus) filterTrigger.value?.focus({ preventScroll: true })
+}
+
+onMounted(() => {
+  const phone = window.matchMedia('(max-width: 640px)')
+  const updateLayout = () => {
+    phoneFilters.value = phone.matches
+    if (!phone.matches) closeFilterSheet(false)
+  }
+  updateLayout()
+  phone.addEventListener('change', updateLayout)
+  onBeforeUnmount(() => phone.removeEventListener('change', updateLayout))
 })
 const viewport = ref<HTMLElement | null>(null)
 const scrollTop = ref(0)
@@ -247,6 +308,20 @@ function closeDetail(restore = true) {
   }
   detail.value = null
 }
+async function showDeleteConfirmation() {
+  confirmDelete.value = true
+  deleteError.value = ''
+  notice.value = ''
+  await nextTick()
+  detailDialog.value?.querySelector('#history-delete-confirmation')?.scrollIntoView({ block: 'nearest' })
+  detailDialog.value?.querySelector<HTMLButtonElement>('.detail-cancel-delete')?.focus({ preventScroll: true })
+}
+async function cancelDelete() {
+  confirmDelete.value = false
+  deleteError.value = ''
+  await nextTick()
+  detailDialog.value?.querySelector<HTMLButtonElement>('.detail-delete')?.focus({ preventScroll: true })
+}
 function afterUpdate(note: MoneyNote) {
   if (detail.value?.id === note.id) {
     detail.value = { ...note }; notice.value = 'Catatan berhasil diperbarui.'
@@ -267,36 +342,146 @@ async function deleteNote() {
     deleteError.value = error instanceof Error ? error.message : 'Catatan belum terhapus. Coba lagi.'
   } finally { busy.value = false }
 }
-onBeforeUnmount(() => closeDetail(false))
-defineExpose({ afterUpdate, close: () => closeDetail(false) })
+function close() {
+  closeFilterSheet(false)
+  closeDetail(false)
+}
+onBeforeUnmount(close)
+defineExpose({ afterUpdate, close })
 
 function historyDateLabel(date: string) { return sourceHistoryDateLabel(date, locale.value) }
 </script>
 
 <template>
   <section class="history-page">
-    <header class="history-heading"><div><div class="history-eyebrow-row"><p class="eyebrow">{{ t("Setiap catatan punya cerita") }}</p><div class="history-date-slot"><slot name="date" /></div></div><h2>{{ t("Riwayat") }}</h2><p>{{ t("Telusuri pemasukan dan pengeluaranmu, satu per satu.") }}</p></div></header>
+    <header class="history-heading"><div><div class="history-eyebrow-row"><p class="eyebrow">{{ t("Setiap catatan punya cerita") }}</p><div class="history-date-slot"><slot name="date" /></div></div><h2>{{ t("Riwayat") }}</h2><p class="history-heading__description">{{ t("Telusuri pemasukan dan pengeluaranmu, satu per satu.") }}</p></div></header>
     <slot name="notification" />
-    <div class="history-toolbar">
-      <div class="field period-field"><label for="history-period">{{ t("Periode riwayat") }}</label><select id="history-period" v-model="period"><option v-for="(label, value) in periodLabels" :key="value" :value="value">{{ t(label) }}</option></select></div>
-      <div class="field search-field"><label for="history-search">{{ t("Cari transaksi") }}</label><input id="history-search" v-model="query" type="search" :placeholder="t('Contoh: kemarin Rp85.000')" maxlength="120"></div>
-      <button class="secondary filter-toggle" :aria-expanded="filtersOpen" aria-controls="history-filters" @click="filtersOpen = !filtersOpen"><span class="material-symbols-outlined" aria-hidden="true">tune</span>{{ t("Filter") }}<span v-if="type || account || category || minAmount || maxAmount" class="filter-dot" /></button>
-    </div>
-    <div v-if="period === 'custom'" class="date-range"><div class="field"><label for="history-from">{{ t("Dari tanggal") }}</label><input id="history-from" v-model="from" type="date" min="1900-01-01" :max="today"></div><div class="field"><label for="history-to">{{ t("Sampai tanggal") }}</label><input id="history-to" v-model="to" type="date" min="1900-01-01" :max="today"></div></div>
-    <div id="history-filters" class="history-filters" :class="{ 'filters-open': filtersOpen }">
-      <div class="field"><label for="history-type">{{ t("Jenis transaksi") }}</label><select id="history-type" v-model="type"><option value="">{{ t("Semua jenis") }}</option><option value="expense">{{ t("Pengeluaran") }}</option><option value="income">{{ t("Pemasukan") }}</option></select></div>
-      <div class="field"><label for="history-account">{{ t("Dompet") }}</label><select id="history-account" v-model="account"><option value="">{{ t("Semua dompet") }}</option><option v-for="item in noteAccounts" :key="item.id" :value="item.id">{{ t(item.label) }}</option></select></div>
-      <div class="field"><label for="history-category">{{ t("Kategori transaksi") }}</label><select id="history-category" v-model="category"><option value="">{{ t("Semua kategori") }}</option><option v-for="item in categoryOptions" :key="item.value" :value="item.value">{{ item.label }}</option></select></div>
-      <div class="field"><label for="history-min-amount">{{ t("Nominal minimum (Rp)") }}</label><RupiahInput id="history-min-amount" v-model="minAmount" placeholder="0" /></div>
-      <div class="field"><label for="history-max-amount">{{ t("Nominal maksimum (Rp)") }}</label><RupiahInput id="history-max-amount" v-model="maxAmount" :placeholder="t('Tanpa batas')" /></div>
-    </div>
-    <div v-if="activeFilters.length" class="active-filters" :aria-label="t('Filter aktif')"><button v-for="filter in activeFilters" :key="filter.key" class="filter-chip" :aria-label="t('Hapus filter ') + filter.label" @click="clearFilter(filter.key)">{{ filter.label }}<span aria-hidden="true">&times;</span></button><button class="text-button" @click="resetFilters">{{ t("Reset Filter") }}</button></div>
+    <section class="history-filter-card" aria-labelledby="history-filter-title">
+      <h3 id="history-filter-title" class="history-filter-title">
+        <span class="history-filter-icon" aria-hidden="true"><i class="history-tune-icon"></i></span>{{ t('Filter transaksi') }}
+      </h3>
+      <div class="history-toolbar">
+        <div class="field search-field">
+          <label for="history-search">{{ t('Cari transaksi') }}</label>
+          <div class="history-search-control">
+            <span class="history-search-icon" aria-hidden="true"></span>
+            <input id="history-search" ref="searchInput" v-model="query" type="search" :placeholder="t('Contoh: kemarin Rp85.000')" maxlength="120">
+          </div>
+        </div>
+        <div class="field">
+          <label for="history-period">{{ t('Periode riwayat') }}</label>
+          <select id="history-period" v-model="period">
+            <option v-for="(label, value) in periodLabels" :key="value" :value="value">{{ t(label) }}</option>
+          </select>
+        </div>
+        <button
+          ref="filterTrigger"
+          class="secondary filter-toggle"
+          type="button"
+          :aria-expanded="phoneFilters ? filterSheetOpen : inlineFiltersOpen"
+          :aria-controls="phoneFilters ? 'history-filter-sheet' : 'history-filters'"
+          :aria-haspopup="phoneFilters ? 'dialog' : undefined"
+          @click="toggleFilters"
+        >
+          <span class="history-tune-icon" aria-hidden="true"></span>{{ t('Filter') }}
+          <span v-if="advancedFilters.length" class="filter-count">{{ advancedFilters.length }}</span>
+        </button>
+      </div>
+
+      <div v-if="period === 'custom'" class="history-filter-pair date-range">
+        <div class="field">
+          <label for="history-from">{{ t('Dari tanggal') }}</label>
+          <input id="history-from" v-model="from" type="date" min="1900-01-01" :max="today" :aria-invalid="!rangeValid" :aria-describedby="!rangeValid ? 'history-date-error' : undefined">
+        </div>
+        <div class="field">
+          <label for="history-to">{{ t('Sampai tanggal') }}</label>
+          <input id="history-to" v-model="to" type="date" min="1900-01-01" :max="today" :aria-invalid="!rangeValid" :aria-describedby="!rangeValid ? 'history-date-error' : undefined">
+        </div>
+        <p v-if="!rangeValid" id="history-date-error" class="history-filter-error" role="alert">{{ t(dateRangeError) }}</p>
+      </div>
+
+      <BaseModal
+        id="history-filter-sheet"
+        ref="filterSheet"
+        class="form-editor history-filter-sheet"
+        aria-labelledby="history-filter-sheet-title"
+        @keydown.esc.prevent="closeFilterSheet()"
+      >
+        <header class="history-filter-sheet-header">
+          <h2 id="history-filter-sheet-title">{{ t('Filter transaksi') }}</h2>
+          <button class="secondary history-filter-close" type="button" :aria-label="t('Tutup filter transaksi')" autofocus @click="closeFilterSheet()">
+            <span aria-hidden="true">×</span>
+          </button>
+        </header>
+        <div id="history-filter-sheet-fields" class="form-editor__fields" />
+        <footer class="form-editor__footer">
+          <div class="form-editor__footer-actions">
+            <button class="secondary" type="button" @click="resetFilters">{{ t('Reset Filter') }}</button>
+            <button class="primary" type="button" :disabled="!amountRangeValid || (listLoading && !error)" @click="closeFilterSheet()">
+              <span aria-live="polite">{{ sheetResultsLabel }}</span>
+            </button>
+          </div>
+        </footer>
+      </BaseModal>
+
+      <div class="history-filter-inline" :class="{ 'filters-open': inlineFiltersOpen }">
+        <Teleport to="#history-filter-sheet-fields" :disabled="!filterSheetOpen">
+          <div id="history-filters" class="history-filters">
+            <div class="history-filter-group">
+              <div class="field">
+                <label for="history-type">{{ t('Jenis transaksi') }}</label>
+                <select id="history-type" v-model="type">
+                  <option value="">{{ t('Semua jenis') }}</option>
+                  <option value="expense">{{ t('Pengeluaran') }}</option>
+                  <option value="income">{{ t('Pemasukan') }}</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="history-account">{{ t('Dompet') }}</label>
+                <select id="history-account" v-model="account">
+                  <option value="">{{ t('Semua dompet') }}</option>
+                  <option v-for="item in noteAccounts" :key="item.id" :value="item.id">{{ t(item.label) }}</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="history-category">{{ t('Kategori transaksi') }}</label>
+                <select id="history-category" v-model="category">
+                  <option value="">{{ t('Semua kategori') }}</option>
+                  <option v-for="item in categoryOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+                </select>
+              </div>
+            </div>
+            <fieldset class="history-amount-range">
+              <legend>{{ t('Rentang nominal') }}</legend>
+              <div class="history-filter-pair">
+                <div class="field">
+                  <label for="history-min-amount">{{ t('Nominal minimum (Rp)') }}</label>
+                  <RupiahInput id="history-min-amount" v-model="minAmount" class="history-amount-filter" placeholder="0" :aria-invalid="!amountRangeValid" :aria-describedby="!amountRangeValid ? 'history-amount-error' : undefined" />
+                </div>
+                <div class="field">
+                  <label for="history-max-amount">{{ t('Nominal maksimum (Rp)') }}</label>
+                  <RupiahInput id="history-max-amount" v-model="maxAmount" class="history-amount-filter" :placeholder="t('Tanpa batas')" :aria-invalid="!amountRangeValid" :aria-describedby="!amountRangeValid ? 'history-amount-error' : undefined" />
+                </div>
+              </div>
+              <p v-if="filterSheetOpen && !amountRangeValid" id="history-amount-error" class="history-filter-error" role="alert">{{ t(amountRangeError) }}</p>
+            </fieldset>
+          </div>
+        </Teleport>
+      </div>
+      <p v-if="!filterSheetOpen && !amountRangeValid" id="history-amount-error" class="history-filter-error" role="alert">{{ t(amountRangeError) }}</p>
+
+      <div v-if="activeFilters.length" class="active-filters">
+        <div ref="filterChips" class="history-filter-chips" role="group" :aria-label="t('Filter aktif')">
+          <button v-for="filter in activeFilters" :key="filter.key" type="button" class="filter-chip" :aria-label="t('Hapus filter ') + filter.label" @click="clearFilter(filter.key)">
+            {{ filter.label }}<span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+        <button class="text-button" type="button" @click="resetFromCard">{{ t('Reset Filter') }}</button>
+      </div>
+    </section>
     <p v-if="pageNotice" class="success" role="status">{{ t(pageNotice) }}</p>
     <p v-if="error" class="error" role="alert">{{ t(error) }}</p>
-    <p v-else-if="!ready" role="status">{{ t("Memuat riwayat...") }}</p>
-    <p v-else-if="!rangeValid" class="error" role="alert">{{ t("Pilih rentang tanggal yang valid sampai hari ini. Tanggal awal harus sebelum atau sama dengan tanggal akhir.") }}</p>
-    <p v-else-if="!amountRangeValid" class="error" role="alert">{{ t("Masukkan nominal rupiah bulat yang valid. Nominal minimum harus lebih kecil atau sama dengan maksimum.") }}</p>
-    <template v-else>
+    <template v-else-if="ready && rangeValid && amountRangeValid">
       <HistorySummaryBanner
         :label="t(bannerLabels[period])"
         :amount="totals.income + totals.expense"
@@ -314,84 +499,137 @@ function historyDateLabel(date: string) { return sourceHistoryDateLabel(date, lo
           <i class="summary-icon material-symbols-outlined" aria-hidden="true">south_west</i>
           <span class="summary-label">{{ t("Pemasukan") }}</span>
           <strong>{{ formatRupiah(totals.income) }}</strong>
+          <small>{{ t("Total uang masuk sesuai periode dan filter") }}</small>
         </article>
         <article class="summary-expense">
           <i class="summary-icon material-symbols-outlined" aria-hidden="true">north_east</i>
           <span class="summary-label">{{ t("Pengeluaran") }}</span>
           <strong>{{ formatRupiah(totals.expense) }}</strong>
+          <small>{{ t("Total uang keluar sesuai periode dan filter") }}</small>
         </article>
       </div>
-      <p class="summary-caption">{{ t("Pemasukan dan pengeluaran mengikuti filter aktif. Saldo pada setiap catatan menunjukkan saldo dompet setelah transaksi tersebut.") }}</p>
-      <div class="list-heading">
-        <h3>{{ t("Daftar transaksi") }}</h3>
-        <button v-if="online" type="button" class="secondary reload-history" :disabled="loading || saving" @click="refresh()">
-          <span class="material-symbols-outlined" aria-hidden="true">refresh</span>{{ loading ? t('Memuat ulang…') : 'Muat ulang riwayat' }}
-        </button>
+      <p class="summary-caption">{{ t("Saldo pada setiap catatan menunjukkan saldo dompet setelah transaksi tersebut.") }}</p>
+    </template>
+    <section v-if="!error && (!ready || (rangeValid && amountRangeValid))" class="history-transactions">
+      <header class="list-heading">
+        <h3 id="history-transactions-title">
+          <span class="material-symbols-outlined" aria-hidden="true">list_alt</span>
+          {{ t("Daftar transaksi") }}
+        </h3>
+        <HistoryReloadButton />
+      </header>
+      <div class="history-list-body" :class="{ 'history-list-body--loading': listLoading }">
+        <div
+          v-if="ready && filtered.length"
+          :inert="listLoading"
+          ref="viewport"
+          class="history-viewport"
+          :class="{ 'history-viewport--paged': pageCount > 1 }"
+          role="region"
+          aria-labelledby="history-transactions-title"
+          aria-describedby="history-keyboard-hint"
+          :tabindex="visibleRows.some(row => row.note.id === tabbableId) ? -1 : 0"
+          @scroll.passive="syncScroll"
+          @keydown="navigateRows"
+        >
+          <p id="history-keyboard-hint" class="sr-only">{{ t("Gunakan tombol panah atas dan bawah untuk berpindah catatan. Home dan End menuju catatan pertama dan terakhir di halaman ini.") }}</p>
+          <ul class="history-list">
+            <li v-if="topSpace" aria-hidden="true" :style="{ height: topSpace + 'px' }" />
+            <li v-for="{ note, showDate } in visibleRows" :key="note.id">
+              <h4 v-if="showDate" class="history-day" :style="{ height: headingHeight + 'px' }">
+                <span class="material-symbols-outlined" aria-hidden="true">calendar_today</span>
+                {{ dateLabel(note.date) }}
+              </h4>
+              <button
+                class="history-row"
+                :style="{ height: rowHeight + 'px' }"
+                :tabindex="note.id === tabbableId ? 0 : -1"
+                :aria-label="t('Lihat transaksi ') + (note.description || categoryLabel(categoryFor(note))) + ', ' + historyDateLabel(note.date) + ', ' + noteAmountLabel(note) + t(', Saldo ') + balanceText(note) + (note.receipt ? t(', ada struk') : '')"
+                aria-describedby="history-keyboard-hint"
+                @focus="activeNoteId = note.id"
+                @click="openDetail(note)"
+              >
+                <span class="transaction-icon material-symbols-outlined" aria-hidden="true">{{ categoryFor(note).icon }}</span>
+                <span class="transaction-copy">
+                  <strong>{{ note.description || categoryLabel(categoryFor(note)) }}</strong>
+                  <span>{{ categoryLabel(categoryFor(note)) }} &middot; {{ t(noteAccounts.find(item => item.id === note.account)?.label) }}</span>
+                </span>
+                <span class="transaction-values">
+                  <span class="transaction-amount" :class="{ income: note.type === 'income' }">{{ note.type === 'income' ? '+' : '−' }}{{ formatRupiah(note.amount) }}</span>
+                  <span class="transaction-balance">{{ t("Saldo") }} {{ balanceText(note) }}</span>
+                </span>
+                <span class="transaction-actions" aria-hidden="true">
+                  <span v-if="note.receipt" class="receipt-label material-symbols-outlined" :title="t('Ada struk')">attach_file</span>
+                  <span class="row-arrow material-symbols-outlined">chevron_right</span>
+                </span>
+              </button>
+            </li>
+            <li v-if="bottomSpace" aria-hidden="true" :style="{ height: bottomSpace + 'px' }" />
+          </ul>
+        </div>
+        <div v-else-if="!listLoading" class="history-empty"><span class="material-symbols-outlined" aria-hidden="true">{{ notes.length ? 'search_off' : 'history' }}</span><h3>{{ notes.length ? t('Tidak ada transaksi yang cocok') : t('Belum ada riwayat') }}</h3><p>{{ notes.length ? t('Coba periode lain atau reset filter untuk melihat catatanmu.') : t('Mulai dari satu catatan pemasukan atau pengeluaran.') }}</p><button v-if="notes.length" class="secondary" @click="resetFilters">{{ t("Reset Filter") }}</button><button v-else class="primary" @click="emit('add')">{{ t("Tambah Catatan") }}</button></div>
+        <div v-if="listLoading" class="history-list-loading" role="status">
+          <span class="history-spinner" aria-hidden="true" />
+          {{ t('Memuat riwayat...') }}
+        </div>
       </div>
-      <div
-        v-if="filtered.length"
-        ref="viewport"
-        class="history-viewport"
-        :class="{ 'history-viewport--paged': pageCount > 1 }"
-        role="region"
-        :aria-label="t('Daftar transaksi')"
-        aria-describedby="history-keyboard-hint"
-        :tabindex="visibleRows.some(row => row.note.id === tabbableId) ? -1 : 0"
-        @scroll.passive="syncScroll"
-        @keydown="navigateRows"
-      >
-        <p id="history-keyboard-hint" class="sr-only">{{ t("Gunakan tombol panah atas dan bawah untuk berpindah catatan. Home dan End menuju catatan pertama dan terakhir di halaman ini.") }}</p>
-        <ul class="history-list">
-          <li v-if="topSpace" aria-hidden="true" :style="{ height: topSpace + 'px' }" />
-          <li v-for="{ note, showDate } in visibleRows" :key="note.id">
-            <h4 v-if="showDate" class="history-day" :style="{ height: headingHeight + 'px' }">{{ dateLabel(note.date) }}</h4>
-            <button
-              class="history-row"
-              :style="{ height: rowHeight + 'px' }"
-              :tabindex="note.id === tabbableId ? 0 : -1"
-              :aria-label="t('Lihat transaksi ') + (note.description || categoryLabel(categoryFor(note))) + ', ' + historyDateLabel(note.date) + ', ' + noteAmountLabel(note) + t(', Saldo ') + balanceText(note) + (note.receipt ? t(', ada struk') : '')"
-              aria-describedby="history-keyboard-hint"
-              @focus="activeNoteId = note.id"
-              @click="openDetail(note)"
-            >
-              <span class="transaction-icon material-symbols-outlined" aria-hidden="true">{{ categoryFor(note).icon }}</span>
-              <span class="transaction-copy">
-                <strong>{{ note.description || categoryLabel(categoryFor(note)) }}</strong>
-                <span>{{ categoryLabel(categoryFor(note)) }} &middot; {{ t(noteAccounts.find(item => item.id === note.account)?.label) }}</span>
-              </span>
-              <span class="transaction-values">
-                <span class="transaction-amount" :class="{ income: note.type === 'income' }">{{ note.type === 'income' ? '+' : '−' }}{{ formatRupiah(note.amount) }}</span>
-                <span class="transaction-balance">{{ t("Saldo") }} {{ balanceText(note) }}</span>
-              </span>
-              <span v-if="note.receipt" class="receipt-label material-symbols-outlined" :title="t('Ada struk')" :aria-label="t('Ada struk')">attach_file</span>
-              <span class="row-arrow material-symbols-outlined" aria-hidden="true">chevron_right</span>
-            </button>
-          </li>
-          <li v-if="bottomSpace" aria-hidden="true" :style="{ height: bottomSpace + 'px' }" />
-        </ul>
-      </div>
-      <div v-else class="history-empty"><span class="material-symbols-outlined" aria-hidden="true">{{ notes.length ? 'search_off' : 'history' }}</span><h3>{{ notes.length ? t('Tidak ada transaksi yang cocok') : t('Belum ada riwayat') }}</h3><p>{{ notes.length ? t('Coba periode lain atau reset filter untuk melihat catatanmu.') : t('Mulai dari satu catatan pemasukan atau pengeluaran.') }}</p><button v-if="notes.length" class="secondary" @click="resetFilters">{{ t("Reset Filter") }}</button><button v-else class="primary" @click="emit('add')">{{ t("Tambah Catatan") }}</button></div>
       <NumberedPagination
-        v-if="filtered.length"
+        v-if="ready && filtered.length"
+        class="history-pagination"
+        :inert="listLoading"
+        show-numbers-on-mobile
         :page="currentPage"
         :page-count="pageCount"
         :page-size="pageSize"
         :total="filtered.length"
+        item-label=""
         @change="page = $event"
       />
-    </template>
-    <BaseModal ref="detailDialog" class="history-detail" :aria-label="t('Detail Transaksi')">
+    </section>
+    <BaseModal ref="detailDialog" class="history-detail" aria-labelledby="history-detail-title">
       <template v-if="detail">
-        <header class="detail-header"><h2>{{ t("Detail Transaksi") }}</h2><button class="icon-button" :aria-label="t('Tutup detail transaksi')" autofocus @click="closeDetail()"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></header>
-        <p class="detail-kind">{{ detail.type === 'income' ? t('Pemasukan') : t('Pengeluaran') }}</p>
-        <p class="detail-amount" :class="{ income: detail.type === 'income' }">{{ detail.type === 'income' ? '+' : '\u2212' }}{{ formatRupiah(detail.amount) }}</p>
-        <dl><div><dt>{{ t("Kategori") }}</dt><dd>{{ categoryLabel(categoryFor(detail)) }}</dd></div><div><dt>{{ detail.type === 'income' ? t('Masuk ke') : t('Bayar dari') }}</dt><dd>{{ t(noteAccounts.find(item => item.id === detail?.account)?.label) }}</dd></div><div><dt>{{ t("Tanggal") }}</dt><dd>{{ historyDateLabel(detail.date) }}</dd></div><div><dt>{{ t("Keterangan") }}</dt><dd>{{ detail.description || t('Tanpa keterangan') }}</dd></div><div><dt>{{ t("Saldo setelah transaksi") }}</dt><dd>{{ balanceText(detail) }}</dd></div></dl>
-        <button v-if="detail.receipt" class="receipt-button" @click="receiptViewer?.open(detail.receipt)"><img v-if="detail.receipt.dataUrl" :src="detail.receipt.dataUrl" :alt="t('Foto struk transaksi')"><span><span class="material-symbols-outlined" aria-hidden="true">zoom_in</span>{{ t("Lihat struk") }}</span></button>
-        <p v-if="notice" class="success" role="status">{{ t(notice) }}</p>
-        <p v-if="stale" class="error" role="alert">{{ t("Catatan sudah berubah atau dihapus. Tutup detail lalu buka kembali dari daftar terbaru.") }}</p>
-        <p v-if="deleteError" class="error" role="alert">{{ t(deleteError) }}</p>
-        <div v-if="confirmDelete" class="delete-confirmation" role="group" :aria-label="t('Konfirmasi hapus catatan')"><h3>{{ t("Hapus catatan ini?") }}</h3><p>{{ detail.description || categoryLabel(categoryFor(detail)) }} &middot; {{ formatRupiah(detail.amount) }} &middot; {{ historyDateLabel(detail.date) }}.</p><p>{{ t("Saldo dompet dan anggaran akan dihitung ulang. Catatan dan struknya akan dihapus.") }}</p><div class="detail-actions"><button class="secondary" :disabled="busy" @click="confirmDelete = false; deleteError = ''">{{ t("Batal hapus") }}</button><button class="danger-button" :disabled="busy || stale || !ready" @click="deleteNote">{{ busy ? t('Menghapus...') : t('Ya, Hapus Catatan') }}</button></div></div>
-        <div v-else class="detail-actions"><button class="primary" :disabled="stale || !ready" @click="emit('edit', detail)">{{ t("Ubah Catatan") }}</button><button class="secondary danger-text" :disabled="stale || !ready" @click="confirmDelete = true; deleteError = ''; notice = ''">{{ t("Hapus Catatan") }}</button></div>
+        <header class="detail-header">
+          <h2 id="history-detail-title">{{ t("Detail Transaksi") }}</h2>
+          <button class="icon-button" type="button" :aria-label="t('Tutup detail transaksi')" autofocus @click="closeDetail()"><span aria-hidden="true">×</span></button>
+        </header>
+        <div class="detail-content">
+          <div class="detail-summary">
+            <span class="detail-icon" aria-hidden="true">{{ detail.type === 'income' ? '↙' : '↗' }}</span>
+            <div class="detail-summary-copy">
+              <p class="detail-kind">{{ detail.type === 'income' ? t('Pemasukan') : t('Pengeluaran') }}</p>
+              <p class="detail-amount">{{ detail.type === 'income' ? '+' : '\u2212' }}{{ formatRupiah(detail.amount) }}</p>
+            </div>
+          </div>
+          <dl class="detail-facts">
+            <div><dt>{{ t("Kategori") }}</dt><dd>{{ categoryLabel(categoryFor(detail)) }}</dd></div>
+            <div><dt>{{ detail.type === 'income' ? t('Masuk ke') : t('Bayar dari') }}</dt><dd>{{ t(noteAccounts.find(item => item.id === detail?.account)?.label) }}</dd></div>
+            <div><dt>{{ t("Tanggal") }}</dt><dd>{{ historyDateLabel(detail.date) }}</dd></div>
+            <div class="detail-balance"><dt>{{ t("Saldo setelah transaksi") }}</dt><dd>{{ balanceText(detail) }}</dd></div>
+            <div class="detail-description"><dt>{{ t("Keterangan") }}</dt><dd>{{ detail.description || t('Tanpa keterangan') }}</dd></div>
+          </dl>
+          <button v-if="detail.receipt" class="receipt-button" type="button" @click="receiptViewer?.open(detail.receipt)">
+            <img v-if="detail.receipt.dataUrl" :src="detail.receipt.dataUrl" alt="">
+            <span>{{ t("Lihat struk") }}</span>
+            <span class="receipt-arrow" aria-hidden="true">›</span>
+          </button>
+          <div v-if="confirmDelete" id="history-delete-confirmation" class="delete-confirmation">
+            <h3>{{ t("Hapus catatan ini?") }}</h3>
+            <p>{{ t("Saldo dompet dan anggaran akan dihitung ulang. Catatan dan struknya akan dihapus.") }}</p>
+          </div>
+        </div>
+        <footer class="detail-footer">
+          <p v-if="notice" class="success" role="status">{{ t(notice) }}</p>
+          <p v-if="stale" class="error" role="alert">{{ t("Catatan sudah berubah atau dihapus. Tutup detail lalu buka kembali dari daftar terbaru.") }}</p>
+          <p v-if="deleteError" class="error" role="alert">{{ t(deleteError) }}</p>
+          <div v-if="confirmDelete" class="detail-actions">
+            <button class="secondary detail-cancel-delete" type="button" :disabled="busy" @click="cancelDelete">{{ t("Batal hapus") }}</button>
+            <button class="danger-button" type="button" aria-describedby="history-delete-confirmation" :disabled="busy || stale || !ready" @click="deleteNote">{{ busy ? t('Menghapus...') : t('Ya, Hapus Catatan') }}</button>
+          </div>
+          <div v-else class="detail-actions">
+            <button class="secondary danger-text detail-delete" type="button" :disabled="stale || !ready" @click="showDeleteConfirmation">{{ t("Hapus Catatan") }}</button>
+            <button class="primary" type="button" :disabled="stale || !ready" @click="emit('edit', detail)">{{ t("Ubah Catatan") }}</button>
+          </div>
+        </footer>
       </template>
     </BaseModal>
     <ReceiptViewer ref="receiptViewer" />
@@ -414,28 +652,64 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .history-heading h2 { margin: .35rem 0 .6rem; font-size: clamp(1.8rem, 4vw, 2.4rem); letter-spacing: -.04em; }
 .history-heading p { color: var(--muted); font-size: .85rem; line-height: 1.6; }
 .history-heading .eyebrow { color: var(--teal); font-size: .7rem; font-weight: 800; letter-spacing: .04em; }
-.history-toolbar { display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(12rem, 2fr); gap: 1rem; align-items: end; }
-.field { display: grid; gap: .5rem; min-width: 0; }
-.field label { color: var(--muted); font-size: .75rem; font-weight: 700; }
-input, select { width: 100%; min-width: 0; min-height: 2.8rem; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--surface); color: var(--ink); font-size: .8rem; }
-.history-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
-.date-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+.history-filter-card { padding: 1.25rem 1.5rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--surface); box-shadow: 0 .5rem 1.6rem color-mix(in srgb, var(--teal-dark) 7%, transparent); }
+.history-filter-title { display: flex; align-items: center; gap: .65rem; margin-bottom: 1rem; font-size: 1.05rem; font-weight: 850; }
+.history-filter-icon { display: grid; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: .7rem; background: var(--teal-soft); color: var(--teal-dark); }
+.history-tune-icon { position: relative; flex: none; display: block; width: 1rem; height: .75rem; border-block: 1px solid currentColor; }
+.history-tune-icon::before { content: ''; position: absolute; inset: calc(50% - .5px) 0 auto; border-top: 1px solid currentColor; }
+.history-tune-icon::after { content: ''; position: absolute; top: -3px; left: 3px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 5px 5px currentColor, 0 10px currentColor; }
+.history-toolbar { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); gap: .85rem; align-items: end; }
+.field { display: grid; gap: .35rem; min-width: 0; }
+.field label { color: var(--ink); font-size: .75rem; font-weight: 750; }
+.field :is(input, select) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 2.75rem; padding: .55rem .75rem; border: 1px solid var(--field-border, var(--line)); border-radius: .65rem; background: var(--surface); color: var(--ink); font-size: .8125rem; }
+.field select { text-overflow: ellipsis; }
+.field input[aria-invalid='true'] { border-color: var(--danger); }
+.history-search-control { position: relative; }
+.history-search-icon { position: absolute; inset: 50% auto auto .85rem; width: .72rem; height: .72rem; transform: translateY(-60%); border: 1.5px solid currentColor; border-radius: 50%; color: var(--teal-dark); pointer-events: none; }
+.history-search-icon::after { content: ''; position: absolute; right: -.27rem; bottom: -.15rem; width: .32rem; border-top: 1.5px solid currentColor; transform: rotate(45deg); }
+.history-search-control input { padding-inline-start: 2.3rem; font-size: .75rem; }
+.history-filter-pair, .history-filter-group { display: grid; gap: .8rem; }
+.history-filter-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.history-filter-group { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.date-range { margin-top: .8rem; }
+.history-filter-inline .history-filters { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.history-filters { display: grid; gap: .8rem; }
+.history-amount-range { min-width: 0; margin: 0; padding: .55rem .8rem .8rem; border: 1px solid var(--line); border-radius: .85rem; background: color-mix(in srgb, var(--teal-soft) 55%, var(--surface)); }
+.history-amount-range legend { padding-inline: .3rem; color: var(--teal-dark); font-size: .8rem; font-weight: 800; }
+.history-amount-filter :deep(.rupiah-entry), .history-amount-filter :deep(input) { font-size: .8125rem; }
+.history-amount-filter :deep(.rupiah-entry) { box-sizing: border-box; min-height: 2.75rem; border-radius: .65rem; }
+.history-amount-filter :deep(.rupiah-entry:not(.rupiah-entry--invalid)) { border-color: var(--field-border, var(--line)); }
+.history-amount-filter :deep(.rupiah-entry:has(input[aria-invalid='true'])) { border-color: var(--danger); }
+.history-amount-filter :deep(.rupiah-prefix) { color: var(--teal-dark); font-weight: 800; }
+.history-filter-card .history-amount-filter :deep(.rupiah-entry input) { border: 0; background: transparent; }
+.history-filter-error { grid-column: 1 / -1; color: var(--danger); font-size: .8rem; line-height: 1.45; overflow-wrap: anywhere; }
+.history-amount-range > .history-filter-error, .history-filter-card > .history-filter-error { margin-top: .55rem; }
 .primary, .secondary, .danger-button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; padding: .65rem 1rem; border-radius: .65rem; font-size: .8rem; font-weight: 800; }
 .primary { color: white; background: #006a61; border: 1px solid #006a61; }
 .secondary { color: var(--ink); background: var(--surface); border: 1px solid var(--line); }
-.filter-toggle { display: none; }
-.filter-dot { width: .4rem; height: .4rem; background: var(--teal); border-radius: 50%; }
-.active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 1rem 0; }
-.filter-chip { display: inline-flex; align-items: center; gap: .6rem; max-width: 100%; padding: .4rem .65rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: .72rem; overflow-wrap: anywhere; }
+.filter-toggle { display: none; border-color: var(--field-border, var(--line)); color: var(--teal-dark); background: var(--teal-soft); }
+.filter-count { display: grid; place-items: center; min-width: 1.2rem; height: 1.2rem; padding-inline: .2rem; border-radius: 999px; background: var(--teal-dark); color: var(--surface); font-size: .7rem; }
+.active-filters { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-top: .9rem; }
+.history-filter-chips { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; }
+.filter-chip { display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; min-height: 2rem; padding: .3rem .65rem; border: 1px solid var(--line); border-radius: 999px; background: var(--teal-soft); color: var(--teal-dark); font-size: .75rem; font-weight: 750; overflow-wrap: anywhere; }
+.filter-chip:hover { border-color: var(--teal); }
 .filter-chip span { font-size: 1rem; }
-.text-button { border: 0; padding: .5rem; color: var(--teal); background: transparent; font-size: .75rem; font-weight: 800; }
-.history-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1.5rem; }
-.list-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 1.8rem 0 1rem; }
-.list-heading h3 { margin: 0; font-size: 1rem; }
-.reload-history { gap: .35rem; padding: .55rem .8rem; font-size: .78rem; font-weight: 700; }
-.reload-history .material-symbols-outlined { font-size: 1.1rem; }
-.history-summary article { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: start; column-gap: .45rem; padding: 1.3rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); min-width: 0; }
-.history-summary article:first-child { background: color-mix(in srgb, var(--teal) 7%, var(--surface)); }
+.text-button { min-height: 2.75rem; flex: none; border: 0; padding: .25rem .4rem; border-radius: .4rem; color: var(--teal-dark); background: transparent; font-size: .75rem; font-weight: 800; }
+.text-button:hover { text-decoration: underline; }
+.history-filter-card .history-filter-sheet[open] { --modal-gutter: 0px; height: fit-content; margin: auto 0 0; border-bottom: 0; border-radius: 1.25rem 1.25rem 0 0; }
+.history-filter-sheet-header { display: flex; flex: none; justify-content: space-between; align-items: center; gap: .65rem; padding: .7rem 1.1rem; border-bottom: 1px solid var(--line); }
+.history-filter-sheet-header h2 { font-size: 1.05rem; }
+.history-filter-close { width: 2.75rem; padding: 0; background: var(--teal-soft); color: var(--teal-dark); font-size: 1.45rem; }
+.history-filter-sheet .form-editor__fields { scrollbar-gutter: auto; }
+.history-filter-sheet .form-editor__footer-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+:global(body:has(.history-filter-sheet[open])) { overflow: hidden; }
+.history-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.history-summary article { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: start; column-gap: .45rem; padding: 1.3rem; border: 1px solid var(--line); border-radius: 1rem; background-color: var(--surface); min-width: 0; }
 .summary-label { color: var(--muted); font-size: .75rem; font-weight: 700; overflow-wrap: anywhere; }
 .summary-icon { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .6rem; color: #6943b5; background: color-mix(in srgb, currentColor 12%, var(--surface)); font-size: 1.1rem; }
 .income .summary-icon { color: var(--teal); }
@@ -448,69 +722,56 @@ html.theme-dark .history-summary article:first-child .summary-icon { color: #c7a
 .negative, .error, .danger-text { color: var(--danger); }
 .error { margin: 1rem 0; font-size: .8rem; line-height: 1.6; }
 .success { margin-top: 1rem; color: var(--teal); font-size: .8rem; }
-.history-viewport { max-height: min(65vh, 42rem); overflow-y: auto; overflow-anchor: none; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
-.history-viewport--paged { height: min(65vh, 42rem); }
-.history-viewport:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
-.history-list { padding: 0; margin: 0; list-style: none; }
-.history-day { box-sizing: border-box; display: flex; align-items: center; padding-inline: .9rem; font-size: .76rem; color: var(--muted); background: var(--canvas); }
-.history-row { box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: .65rem; width: 100%; padding: .65rem .9rem; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--line); text-align: left; }
-.history-row:hover { background: color-mix(in srgb, var(--teal) 5%, var(--surface)); }
-.history-row:focus-visible { outline-offset: -3px; }
-.transaction-icon { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; background: color-mix(in srgb, var(--teal) 10%, var(--surface)); color: var(--teal); border-radius: .75rem; font-size: 1.2rem; }
-.transaction-copy { min-width: 0; }
-.transaction-copy > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.transaction-copy > strong { font-size: .84rem; }
-.transaction-copy > span { margin-top: .25rem; color: var(--muted); font-size: .71rem; }
-.transaction-values { min-width: 0; display: grid; justify-items: end; text-align: right; overflow-wrap: anywhere; }
-.transaction-amount { font-size: .9rem; font-weight: 800; }
-.transaction-balance { margin-top: .18rem; color: var(--muted); font-size: .71rem; }
-.receipt-label, .row-arrow { color: var(--muted); font-size: 1.1rem; }
-.row-arrow { grid-column: 5; }
-.history-empty { padding: 3rem 1rem; margin-top: 1rem; background: var(--surface); border: 1px dashed var(--line); border-radius: 1rem; text-align: center; }
-.history-empty > span { font-size: 2.8rem; color: var(--teal); }
-.history-empty h3 { margin: 1rem 0 .65rem; font-size: 1.1rem; }
-.history-empty p { color: var(--muted); font-size: .82rem; line-height: 1.6; margin-bottom: 1rem; }
-.history-detail { margin: auto; padding: 1.5rem; border: 1px solid var(--line); border-radius: 1.1rem; color: var(--ink); background: var(--surface); box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 20%); }
-.history-detail::backdrop { background: rgb(12 24 22 / 55%); backdrop-filter: blur(4px); }
-.detail-header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
-.detail-header h2 { font-size: 1.15rem; }
-.icon-button { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border: 0; background: transparent; color: var(--muted); border-radius: 50%; }
-.detail-kind { margin-top: 1rem; color: var(--muted); font-size: .8rem; }
-.detail-amount { margin: .6rem 0 1.3rem; font-size: 2rem; font-weight: 800; letter-spacing: -.04em; overflow-wrap: anywhere; }
-dl { margin: 0; }
-dl > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 1rem; padding: .8rem 0; border-top: 1px solid var(--line); font-size: .82rem; }
-dt { color: var(--muted); }
-dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
-.receipt-button { display: grid; width: 100%; margin-top: 1rem; padding: .5rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--canvas); color: var(--teal); }
-.receipt-button img { max-width: 100%; max-height: 9rem; margin: auto; object-fit: contain; border-radius: .4rem; }
-.receipt-button > span { display: flex; align-items: center; justify-content: center; gap: .3rem; padding: .5rem; font-size: .8rem; font-weight: 800; }
-.detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; margin-top: 1.5rem; }
+.receipt-arrow { font-size: 1.5rem; line-height: 1; }
+.receipt-button { display: flex; align-items: center; gap: .625rem; width: 100%; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--canvas); color: var(--teal); text-align: start; font-size: .8125rem; font-weight: 800; }
+.receipt-button:hover { border-color: var(--teal); background: var(--teal-soft); }
+.receipt-button img { width: 2.5rem; height: 2.5rem; flex: none; object-fit: cover; border-radius: .4rem; }
+.receipt-arrow { margin-inline-start: auto; }
+.detail-footer { flex: none; padding: .625rem var(--card-padding); border-top: 1px solid var(--line); background: var(--surface); }
+.detail-footer :is(.success, .error) { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.detail-footer .detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin: 0; }
 .danger-button { color: white; background: #ba1a1a; border: 1px solid #ba1a1a; }
-.delete-confirmation { margin-top: 1.3rem; padding: 1rem; border: 1px solid var(--line); border-radius: .8rem; background: var(--canvas); }
+.delete-confirmation { padding: .75rem; border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line)); border-radius: .8rem; background: color-mix(in srgb, var(--danger) 8%, var(--surface)); }
 .delete-confirmation h3 { font-size: .9rem; }
 .delete-confirmation p { margin-top: .6rem; color: var(--muted); font-size: .78rem; line-height: 1.6; overflow-wrap: anywhere; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 html.theme-dark :is(input, select) { color-scheme: dark; }
 html.theme-dark :is(.income, .transaction-icon, .text-button, .success, .receipt-button), html.theme-dark .history-heading .eyebrow { color: var(--teal); }
+@media (width < 48rem) {
+  .history-summary {
+    --space-content: .65rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .history-summary strong { font-size: 1.25rem; }
+}
+@media (width < 64rem) {
+  .history-toolbar { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; }
+  .filter-toggle { display: inline-flex; }
+  .history-filter-inline:not(.filters-open) { display: none; }
+}
 @media (max-width: 640px) {
   .history-heading { align-items: flex-start; flex-direction: column; }
   .history-eyebrow-row { gap: .35rem; }
   .history-heading .eyebrow { font-size: .58rem; letter-spacing: 0; }
-  .history-toolbar { grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; }
-  .period-field { grid-column: 1 / -1; }
-  .filter-toggle { display: inline-flex; }
-  .history-filters { display: none; grid-template-columns: 1fr; padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: .8rem; }
-  .history-filters.filters-open { display: grid; }
-  .history-summary { grid-template-columns: 1fr 1fr; gap: .65rem; }
-  .history-summary article { padding: 1rem; }
-  .history-summary article:first-child { grid-column: 1 / -1; }
-  .history-summary strong { font-size: 1.25rem; }
-  .history-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: .2rem .55rem; }
-  .transaction-icon { grid-row: 1 / 3; }
-  .transaction-values { grid-column: 2; grid-row: 2; justify-items: start; text-align: left; }
-  .receipt-label { grid-column: 3; grid-row: 1; }
-  .row-arrow { grid-column: 3; grid-row: 2; }
-  .history-detail { --modal-gutter: 0px; margin: auto 0 0; border-radius: 1.2rem 1.2rem 0 0; padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
+  .history-heading .history-heading__description { font-size: .75rem; }
+  .history-filter-card { padding: .9rem; border-radius: 1rem; }
+  .history-filter-title { margin-bottom: .7rem; font-size: .95rem; }
+  .history-toolbar { grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; }
+  .search-field { grid-column: 1 / -1; }
+  .history-search-control input { font-size: .8125rem; }
+  .history-filter-inline { display: none; }
+  .history-filter-group { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
+  .history-filter-pair { gap: .6rem; }
+  .history-amount-range { padding-inline: .65rem; }
+  .history-amount-range .history-filter-pair { grid-template-columns: minmax(0, 1fr); }
+  .active-filters { flex-wrap: wrap; gap: .25rem .6rem; margin-top: .7rem; }
+  .filter-chip { min-height: 2.75rem; }
+  .detail-footer { padding-bottom: max(.625rem, env(safe-area-inset-bottom)); }
+  .detail-footer .detail-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .detail-actions button { padding-inline: .5rem; }
+}
+@media (width < 360px) {
+  .date-range { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
 

@@ -1,16 +1,14 @@
 <script setup lang="ts">
 const { t } = useAppLanguage()
 
-
 const supabase = useSupabaseClient();
-const user = useSupabaseUser();
 const router = useRouter();
+const { destinationAfterSignIn } = useAccountOnboarding();
 
 const props = withDefaults(defineProps<{ mode?: 'login' | 'register' }>(), { mode: 'login' });
 const isRegister = computed(() => props.mode === 'register');
 const username = ref("");
 const usernameInput = ref<HTMLInputElement | null>(null);
-const onboardingDraft = useState('onboarding-step-one', () => ({ nickname: '', goal: '' }));
 
 const registrationError = (error: unknown) => {
   const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
@@ -44,6 +42,7 @@ const signUp = async () => {
     return;
   }
   isSubmitting.value = true;
+  let registrationSucceeded = false;
   try {
     const { data, error } = await supabase.auth.signUp({
       email: email.value.trim(),
@@ -55,15 +54,19 @@ const signUp = async () => {
     });
     if (error) throw error;
     if (!data.user && !data.session) throw new Error('Missing signup result');
+    registrationSucceeded = true;
     password.value = '';
     if (data.session) {
-      onboardingDraft.value = { nickname, goal: '' };
-      await router.push('/onboarding');
+      await router.replace(await destinationAfterSignIn(data.session));
     } else {
       noticeMessage.value = 'Cek email Anda untuk melanjutkan pendaftaran. Ikuti tautan konfirmasi yang diterima. Jika sudah punya akun, silakan masuk.';
     }
   } catch (error) {
-    errorMessage.value = registrationError(error);
+    if (registrationSucceeded) {
+      noticeMessage.value = 'Pendaftaran berhasil. Silakan masuk untuk melanjutkan onboarding.';
+    } else {
+      errorMessage.value = registrationError(error);
+    }
   } finally {
     isSubmitting.value = false;
   }
@@ -81,7 +84,7 @@ const errorMessage = ref("");
 const noticeMessage = ref("");
 
 const submitLabel = computed(() =>
-  isSubmitting.value ? "Memproses..." : isRegister.value ? "Daftar ke Dompet Santai" : "Masuk ke Dompet Santai",
+  isSubmitting.value ? "Memproses..." : isRegister.value ? "Daftar" : "Masuk",
 );
 
 const getErrorMessage = (error: unknown, fallback: string) => {
@@ -104,14 +107,7 @@ const signIn = async () => {
     if (error) throw error;
     if (!data.session) throw new Error('Sesi login belum tersedia. Silakan coba lagi.');
 
-    // The Nuxt auth listener resolves claims asynchronously. On HTTP LAN origins,
-    // verification needs a network request; finish it before the home page guard runs.
-    const { data: verified, error: verificationError } = await supabase.auth.getClaims(data.session.access_token);
-    if (verificationError || !verified?.claims) {
-      throw new Error('Sesi login belum dapat diverifikasi. Periksa koneksi internet lalu coba lagi.');
-    }
-    user.value = verified.claims;
-    await router.push("/");
+    await router.replace(await destinationAfterSignIn(data.session));
   } catch (error) {
     errorMessage.value = getErrorMessage(
       error,
@@ -181,38 +177,19 @@ const sendPasswordReset = async () => {
 </script>
 
 <template>
-  <main class="login-page">
-    <section class="login-visual" :aria-label="t('Tentang Dompet Santai')">
-      <div class="visual-orb visual-orb--large" />
-      <div class="visual-orb visual-orb--small" />
-
-      <div class="visual-content">
-        <div class="brand-mark brand-mark--light" aria-hidden="true">
-          <span class="material-symbols-outlined">account_balance_wallet</span>
-        </div>
-        <p class="eyebrow">{{ t("Dompet Santai") }}</p>
-        <h1>{{ t("Uang lebih teratur,") }}<br /><em>{{ t("hidup lebih tenang.") }}</em></h1>
-        <p class="visual-copy">
-          {{ t("Catat, pahami, dan nikmati perjalanan keuangan Anda dengan cara yang sederhana.") }}
-        </p>
-
+  <div class="login-page">
+    <section class="login-panel" aria-labelledby="auth-title">
+      <div class="auth-theme-control">
+        <ThemeToggle />
       </div>
-
-      <p class="visual-footer">
-        {{ t("Teman kecil untuk keputusan finansial yang lebih baik.") }}
-      </p>
-    </section>
-
-    <section class="login-panel">
       <div class="login-card">
-        <div class="login-heading">
-          <p class="eyebrow">{{ isRegister ? t("Mulai perjalanan santaimu") : t("Selamat datang kembali") }}</p>
-          <h2>{{ isRegister ? t("Buat akun Anda") : t("Masuk ke akun Anda") }}</h2>
-          <p>{{ isRegister ? t("Daftar dan mulai atur keuangan dengan lebih santai.") : t("Kelola keuangan dengan tenang, mulai dari sini.") }}</p>
-        </div>
+        <header class="login-heading">
+          <BrandMark />
+          <h1 id="auth-title">{{ t("Dompet Santai") }}</h1>
+          <p>{{ t("Kelola keuangan dengan tenang, mulai dari sini.") }}</p>
+        </header>
 
-        <form class="login-form" :aria-busy="isSubmitting" @submit.prevent="submitForm">
-
+        <form class="login-form" :aria-label="isRegister ? t('Buat akun Anda') : t('Masuk ke akun Anda')" :aria-busy="isSubmitting" @submit.prevent="submitForm">
           <div v-if="isRegister" class="field-group">
             <label for="username">{{ t("Username (nama panggilan santai)") }}</label>
             <div class="input-wrap">
@@ -251,18 +228,7 @@ const sendPasswordReset = async () => {
           </div>
 
           <div class="field-group">
-            <div class="field-label-row">
-              <label for="password">{{ t("Kata sandi") }}</label>
-              <button
-                v-if="!isRegister"
-                class="forgot-link"
-                type="button"
-                :disabled="isSendingReset"
-                @click="sendPasswordReset"
-              >
-                {{ isSendingReset ? t("Mengirim...") : t("Lupa kata sandi?") }}
-              </button>
-            </div>
+            <label for="password">{{ t("Kata sandi") }}</label>
             <div class="input-wrap">
               <span class="material-symbols-outlined" aria-hidden="true"
                 >lock</span
@@ -291,9 +257,17 @@ const sendPasswordReset = async () => {
                 }}</span>
               </button>
             </div>
+            <button
+              v-if="!isRegister"
+              class="forgot-link"
+              type="button"
+              :disabled="isSendingReset"
+              @click="sendPasswordReset"
+            >
+              {{ isSendingReset ? t("Mengirim...") : t("Lupa kata sandi?") }}
+            </button>
+            <p v-else id="password-help" class="password-help">{{ t("Gunakan minimal 8 karakter untuk kata sandi.") }}</p>
           </div>
-
-          <p v-if="isRegister" id="password-help" class="password-help">{{ t("Gunakan minimal 8 karakter untuk kata sandi.") }}</p>
 
           <p
             v-if="errorMessage"
@@ -341,417 +315,288 @@ const sendPasswordReset = async () => {
           <template v-if="isRegister">{{ t("Sudah punya akun?") }} <NuxtLink to="/login">{{ t("Masuk sekarang") }}</NuxtLink></template>
           <template v-else>{{ t("Belum punya akun?") }} <NuxtLink to="/register">{{ t("Daftar sekarang") }}</NuxtLink></template>
         </p>
-        <p v-if="!isRegister" class="login-legal">
-          {{ t("Dengan masuk, Anda menyetujui") }}
-          <a href="#syarat">{{ t("Syarat & Ketentuan") }}</a> {{ t("dan") }}
-          <a href="#privasi">{{ t("Kebijakan Privasi") }}</a> {{ t("kami.") }}
-        </p>
       </div>
     </section>
-  </main>
+  </div>
 </template>
 
 <style scoped>
-.password-help { margin: -.5rem 0 0; color: var(--muted); font-size: .7rem; line-height: 1.5; }
-.visibility-button:focus-visible, .submit-button:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
-.login-page {
-  --teal: #006a61;
-  --teal-dark: #005149;
-  --teal-soft: #d8f3ec;
-  --ink: #17201f;
-  --muted: #65706d;
-  display: grid;
-  min-height: 100vh;
-  color: var(--ink);
-  background: #f7faf8;
-  font-family: Manrope, Inter, ui-sans-serif, system-ui, sans-serif;
-}
-.login-visual {
-  position: relative;
-  display: flex;
-  min-height: 34rem;
-  overflow: hidden;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: clamp(2rem, 6vw, 5rem);
-  color: #effbf7;
-  background: var(--teal);
-  isolation: isolate;
-}
-.login-visual::before {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  background:
-    radial-gradient(circle at 75% 20%, rgb(106 226 203 / 30%), transparent 30%),
-    linear-gradient(145deg, #005149 0%, #006a61 56%, #007d70 100%);
-  content: "";
-}
-.visual-orb {
-  position: absolute;
-  z-index: -1;
-  border: 1px solid rgb(207 255 241 / 18%);
-  border-radius: 50%;
-  background: rgb(173 247 229 / 8%);
-}
-.visual-orb--large {
-  top: 16%;
-  right: -10rem;
-  width: 28rem;
-  height: 28rem;
-}
-.visual-orb--small {
-  right: 28%;
-  bottom: 12%;
-  width: 8rem;
-  height: 8rem;
-  background: rgb(173 247 229 / 13%);
-}
-.visual-content {
-  width: min(100%, 30rem);
-  margin: auto 0;
-}
-.brand-mark {
-  display: grid;
-  width: 2.6rem;
-  height: 2.6rem;
-  place-items: center;
-  border-radius: 0.75rem;
-  color: var(--teal);
-  background: var(--teal-soft);
-  box-shadow: 0 0.5rem 1.3rem rgb(0 47 42 / 12%);
-}
-.brand-mark .material-symbols-outlined {
-  font-size: 1.4rem;
-  font-variation-settings: "FILL" 1;
-}
-.brand-mark--light {
-  margin-bottom: 1.35rem;
-  color: var(--teal-dark);
-  background: #d5f6eb;
-}
-.eyebrow {
-  margin: 0 0 0.7rem;
-  color: var(--teal);
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.login-visual .eyebrow {
-  color: #a9f0df;
-}
-.visual-content h1 {
-  margin: 0;
-  color: #fff;
-  font-size: clamp(2.2rem, 4vw, 3.8rem);
-  font-weight: 800;
-  letter-spacing: -0.07em;
-  line-height: 1.05;
-}
-.visual-content h1 em {
-  color: #a9f0df;
+@font-face {
+  font-family: Nunito;
+  src: url('/fonts/nunito-latin.woff2') format('woff2');
   font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
 }
-html.theme-dark .login-visual .eyebrow,
-html.theme-dark .visual-content h1 em { color: var(--teal); }
-html.theme-dark .visual-orb { border-color: rgb(208 189 255 / 18%); }
-.visual-copy {
-  max-width: 26rem;
-  margin: 1.25rem 0 0;
-  color: rgb(239 251 247 / 78%);
-  font-size: 0.9rem;
-  line-height: 1.7;
-}
-.visual-footer {
-  margin: 2rem 0 0;
-  color: rgb(239 251 247 / 58%);
-  font-size: 0.65rem;
-}
-.login-panel {
+
+.login-page {
+  --auth-gutter: clamp(1rem, 4vw, 3.5rem);
+  --auth-theme-size: 2.75rem;
+  --auth-glow: radial-gradient(ellipse at 75% 4%, #fff8ff, transparent 64%);
+  --auth-gradient: linear-gradient(145deg, #f3eefc, #e9dff8 54%, #dcd4f3);
+  --auth-background-line: rgb(255 255 255 / 16%);
+  --auth-panel: #504584;
+  --auth-ink: #fbf8ff;
+  --auth-muted: #e4dcf8;
+  --auth-accent: #eee3ff;
+  --auth-line: #a99bcf;
+  --auth-panel-edge: rgb(255 255 255 / 30%);
+  --auth-icon: #645495;
+  --auth-field: #faf7ff;
+  --auth-button: linear-gradient(110deg, #7553b0, #7959b6);
+  --auth-hover: linear-gradient(110deg, #c8aff0, #e3d2fc);
+  --auth-shadow: rgb(61 42 110 / 25%);
+  --auth-panel-shadow: rgb(52 34 100 / 38%);
   display: grid;
-  place-items: center;
-  padding: 2rem 1.25rem;
-  background: #f7faf8;
+  min-height: 100dvh;
+  padding: clamp(1.5rem, 5dvh, 3.5rem) var(--auth-gutter);
+  background:
+    var(--auth-glow),
+    repeating-linear-gradient(135deg, transparent 0 180px, var(--auth-background-line) 190px, transparent 200px),
+    var(--auth-gradient);
+  font-family: Nunito, ui-rounded, 'Segoe UI', sans-serif;
+}
+
+html.theme-dark .login-page {
+  --auth-glow: var(--dark-page-glow);
+  --auth-gradient: var(--dark-page-gradient);
+  --auth-background-line: rgb(211 185 255 / 5%);
+  --auth-panel: #332651;
+  --auth-muted: #ded3f5;
+  --auth-accent: #e6d6ff;
+  --auth-line: #8d79b4;
+  --auth-panel-edge: rgb(213 191 255 / 27%);
+  --auth-icon: #493769;
+  --auth-field: #f3edfc;
+  --auth-hover: linear-gradient(110deg, #7956b9, #805fc1);
+  --auth-shadow: rgb(0 0 0 / 35%);
+  --auth-panel-shadow: rgb(14 7 29 / 62%);
+}
+
+.login-panel {
+  --auth-panel-radius: 1.375rem;
+  position: relative;
+  width: min(100%, 27.5rem);
+  min-width: 0;
+  place-self: center;
+  border: 1px solid var(--auth-panel-edge);
+  border-radius: var(--auth-panel-radius);
+  color: var(--auth-ink);
+  background: var(--auth-panel);
+  box-shadow:
+    0 .45rem 1rem var(--auth-shadow),
+    0 1.5rem 3rem -.65rem var(--auth-panel-shadow);
 }
 .login-card {
-  width: min(100%, 28.5rem);
-  padding: 1rem 0;
+  padding-block: clamp(1.5rem, 4vw, 2.5rem);
+  padding-inline: clamp(1rem, 5vw, 2.4rem);
 }
-.mobile-brand {
-  display: none;
-  align-items: center;
-  gap: 0.65rem;
-  margin-bottom: 2.5rem;
-  color: var(--teal-dark);
-  font-size: 0.9rem;
-  font-weight: 800;
-}
-.mobile-brand .brand-mark {
-  width: 2.3rem;
-  height: 2.3rem;
-}
-.login-heading {
-  margin-bottom: 1.8rem;
-}
-.login-heading h2 {
-  margin: 0;
-  font-size: clamp(1.65rem, 3vw, 2rem);
-  font-weight: 800;
-  letter-spacing: -0.055em;
-}
-.login-heading > p:last-child {
-  margin: 0.55rem 0 0;
-  color: var(--muted);
-  font-size: 0.76rem;
-  line-height: 1.6;
-}
-.login-form {
-  display: grid;
-  gap: 1.15rem;
-}
-.field-group {
-  display: grid;
-  gap: 0.5rem;
-}
-.field-label-row {
+.auth-theme-control {
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline-end: -1px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  max-width: 100%;
+  flex-direction: row-reverse;
+  align-items: start;
+  gap: .35rem;
+  color: var(--auth-muted);
+  font-size: .75rem;
+  overflow-wrap: anywhere;
 }
-.field-group label {
-  color: var(--auth-field-label, #34413e);
-  font-size: 0.7rem;
-  font-weight: 800;
+.auth-theme-control :deep(.theme-toggle) {
+  width: var(--auth-theme-size);
+  height: var(--auth-theme-size);
+  flex-shrink: 0;
+  border-color: var(--auth-panel-edge);
+  border-radius: 0;
+  border-start-end-radius: var(--auth-panel-radius);
+  border-end-start-radius: .75rem;
+  color: var(--auth-accent);
+  background: var(--auth-icon);
 }
+.auth-theme-control :deep(.theme-toggle:hover),
+.auth-theme-control :deep(.theme-toggle:hover .theme-toggle__orb) {
+  color: var(--auth-accent);
+  background: var(--auth-icon);
+}
+.auth-theme-control :deep(.theme-toggle:hover) { transform: none; }
+
+.login-heading {
+  margin: 0 0 1.35rem;
+  text-align: center;
+}
+.login-heading :deep(.brand-mark) {
+  --brand-mark-size: clamp(2.75rem, 6vw, 3.25rem);
+  margin-inline: auto;
+}
+.login-heading h1 {
+  margin: .875rem 0 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.5rem, 4.8vw, 2rem);
+  font-weight: 400;
+  letter-spacing: .14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.login-heading p {
+  margin: .65rem 0 0;
+  color: var(--auth-muted);
+  font-size: .875rem;
+  letter-spacing: .02em;
+  line-height: 1.45;
+}
+.login-form { display: grid; gap: .875rem; }
+.field-group { display: grid; min-width: 0; gap: .3rem; }
+.field-group label { font-size: .8125rem; font-weight: 600; }
 .input-wrap {
   display: flex;
-  min-height: 3.15rem;
+  min-height: 2.75rem;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0 0.85rem;
-  border: 1px solid #d8e2de;
-  border-radius: 0.65rem;
-  background: #fff;
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
+  gap: .55rem;
+  padding-inline: .42rem;
+  border: 1px solid var(--auth-line);
+  border-radius: .65rem;
+  background: var(--auth-field);
 }
 .input-wrap:focus-within {
-  border-color: var(--teal);
-  box-shadow: 0 0 0 0.2rem rgb(0 106 97 / 11%);
+  border-color: var(--auth-accent);
+  box-shadow: 0 0 0 .15rem color-mix(in srgb, var(--auth-accent) 22%, transparent);
 }
 .input-wrap > .material-symbols-outlined {
-  color: #85928e;
-  font-size: 1.1rem;
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border-radius: .42rem;
+  color: #594881;
+  background: #eee6fa;
+  font-size: 1rem;
 }
 .input-wrap input {
+  width: 100%;
   min-width: 0;
   flex: 1;
+  padding: .55rem 0;
   border: 0;
   outline: 0;
-  color: var(--ink);
+  color: #000;
   background: transparent;
-  font-size: 0.76rem;
+  font-size: .9375rem;
+  line-height: 1.3;
 }
-.input-wrap input::placeholder {
-  color: #9ba7a3;
-}
-.visibility-button,
-.forgot-link {
+.input-wrap input:autofill { -webkit-text-fill-color: #000; }
+.input-wrap input::placeholder { color: #665b79; }
+.visibility-button, .forgot-link {
   padding: 0;
   border: 0;
-  color: var(--teal);
+  color: var(--auth-accent);
   background: transparent;
-  font: inherit;
   cursor: pointer;
 }
 .visibility-button {
   display: grid;
+  width: 2.125rem;
+  height: 2.125rem;
+  flex: none;
   place-items: center;
-  color: #85928e;
+  border-radius: .45rem;
+  color: #594881;
 }
-.visibility-button:hover,
-.forgot-link:hover {
-  color: var(--teal-dark);
-}
-.visibility-button .material-symbols-outlined {
-  font-size: 1.1rem;
-}
+.visibility-button:hover { background: #eee6fa; }
+.visibility-button .material-symbols-outlined { font-size: 1rem; }
 .forgot-link {
-  font-size: 0.65rem;
-  font-weight: 800;
+  min-height: 1.5rem;
+  justify-self: end;
+  font-size: .8125rem;
+  font-weight: 650;
 }
-.forgot-link:disabled {
-  cursor: wait;
-  opacity: 0.6;
+.forgot-link:hover { text-decoration: underline; }
+.signup-copy a:hover { text-decoration-thickness: .12rem; }
+.password-help {
+  margin: .05rem 0 0;
+  color: var(--auth-muted);
+  font-size: .75rem;
+  line-height: 1.4;
 }
 .form-message {
   display: flex;
   align-items: flex-start;
-  gap: 0.45rem;
-  margin: -0.15rem 0 0;
-  padding: 0.7rem 0.8rem;
-  border-radius: 0.55rem;
-  font-size: 0.65rem;
-  line-height: 1.5;
+  gap: .45rem;
+  margin: 0;
+  padding: .65rem .75rem;
+  border-radius: .55rem;
+  font-size: .8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
-.form-message .material-symbols-outlined {
-  flex: 0 0 auto;
-  font-size: 1rem;
-}
-.form-message--error {
-  color: #a23732;
-  background: #fff0ee;
-}
-.form-message--success {
-  color: #236844;
-  background: #eaf8ef;
-}
-.submit-button,
-.google-button {
+.form-message .material-symbols-outlined { margin-top: .1rem; font-size: 1rem; }
+.form-message--error { color: #8c2b32; background: #fff0ef; }
+.form-message--success { color: #513385; background: #f0e8fa; }
+
+.submit-button, .google-button {
   display: flex;
-  min-height: 3.1rem;
+  width: 100%;
+  min-height: 2.75rem;
   align-items: center;
   justify-content: center;
-  gap: 0.55rem;
-  border-radius: 0.65rem;
-  font: inherit;
-  font-size: 0.72rem;
-  font-weight: 800;
+  gap: .45rem;
+  padding: .5rem .65rem;
+  border: 1px solid var(--auth-line);
+  border-radius: .65rem;
+  font-size: .9375rem;
+  font-weight: 650;
   cursor: pointer;
-  transition:
-    transform 0.2s ease,
-    background 0.2s ease,
-    box-shadow 0.2s ease;
 }
 .submit-button {
-  border: 0;
+  border-color: transparent;
+  border-radius: 999px;
   color: #fff;
-  background: var(--teal);
-  box-shadow: 0 0.55rem 1rem rgb(0 106 97 / 18%);
+  background: var(--auth-button);
+  box-shadow: inset 0 1px rgb(255 255 255 / 23%), 0 .2rem .4rem var(--auth-shadow);
 }
-.submit-button:hover:not(:disabled) {
-  background: var(--teal-dark);
-  box-shadow: 0 0.7rem 1.25rem rgb(0 106 97 / 24%);
-  transform: translateY(-1px);
+.submit-button .material-symbols-outlined { font-size: 1rem; }
+.submit-button:hover:not(:disabled) { background: var(--auth-hover); }
+html:not(.theme-dark) .submit-button:hover:not(:disabled) { color: #000; }
+.submit-button:disabled, .google-button:disabled, .forgot-link:disabled { cursor: wait; opacity: .7; }
+:is(.submit-button, .google-button, .visibility-button, .forgot-link, .signup-copy a):focus-visible {
+  outline: 2px solid var(--auth-accent);
+  outline-offset: 3px;
 }
-.submit-button:disabled {
-  cursor: wait;
-  opacity: 0.65;
-}
-.submit-button .material-symbols-outlined {
-  font-size: 1rem;
-}
+.visibility-button:focus-visible { outline-color: #594881; }
 .divider {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin: 1.5rem 0 1rem;
-  color: #9ba7a3;
-  font-size: 0.65rem;
+  gap: .7rem;
+  margin: .85rem 0 .7rem;
+  color: var(--auth-muted);
+  font-size: .75rem;
 }
-.divider::before,
-.divider::after {
+.divider::before, .divider::after {
   height: 1px;
   flex: 1;
-  background: #dfe7e3;
-  content: "";
+  background: var(--auth-line);
+  content: '';
 }
-.google-button {
-  width: 100%;
-  border: 1px solid #d8e2de;
-  color: #52605c;
-  background: #fff;
-}
-.google-button:hover:not(:disabled) {
-  background: #f3f8f5;
-}
-.google-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
-}
+.google-button { border-radius: 999px; color: var(--auth-ink); background: var(--auth-panel); }
+.google-button:hover:not(:disabled) { background: var(--auth-icon); }
 .google-logo {
-  display: grid;
-  width: 1.15rem;
-  height: 1.15rem;
-  place-items: center;
   color: #4285f4;
   font-family: Arial, sans-serif;
-  font-size: 0.9rem;
+  font-size: 1rem;
   font-weight: 700;
 }
 .signup-copy {
-  margin: 1.6rem 0 0;
-  color: var(--muted);
-  font-size: 0.68rem;
+  margin: 1.2rem 0 0;
+  color: var(--auth-muted);
+  font-size: .875rem;
   text-align: center;
 }
-.signup-copy a,
-.login-legal a {
-  color: var(--teal);
-  font-weight: 800;
-  text-decoration: none;
-}
-.signup-copy a:hover,
-.login-legal a:hover {
-  text-decoration: underline;
-}
-.login-legal {
-  margin: 3rem auto 0;
-  color: #8a9692;
-  font-size: 0.58rem;
-  line-height: 1.6;
-  text-align: center;
-}
+.signup-copy a { color: var(--auth-accent); font-weight: 800; text-underline-offset: .13em; }
 
-@media (min-width: 52rem) {
-  .login-page {
-    grid-template-columns: minmax(22rem, 0.9fr) minmax(28rem, 1.1fr);
-  }
-  .login-visual {
-    min-height: 100vh;
-  }
-  .login-panel {
-    min-height: 100vh;
-    padding: 3rem;
-  }
-}
-@media (max-width: 51.99rem) {
-  .login-visual {
-    min-height: 19rem;
-    padding: 2rem 1.5rem;
-  }
-  .visual-content {
-    margin: 0;
-  }
-  .visual-content h1 {
-    font-size: 2.1rem;
-  }
-  .visual-copy,
-  .visual-footer {
-    display: none;
-  }
-  .login-panel {
-    padding: 2rem 1.5rem 2.5rem;
-  }
-  .mobile-brand {
-    display: flex;
-  }
-  .login-card {
-    padding: 0;
-  }
-}
-@media (max-width: 25rem) {
-  .login-visual {
-    min-height: 17rem;
-  }
-  .login-panel {
-    padding-inline: 1rem;
-  }
-  .login-heading {
-    margin-bottom: 1.4rem;
-  }
+@media (max-width: 47.99rem) {
+  .login-heading h1 { font-size: 1.375rem; }
+  .login-heading p, .field-group label, .forgot-link, .signup-copy { font-size: .75rem; }
+  .input-wrap input, .submit-button, .google-button { font-size: .875rem; }
 }
 </style>

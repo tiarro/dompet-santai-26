@@ -15,6 +15,7 @@ export interface HistoryFilters {
 }
 
 export type HistoryPeriod = 'this-month' | 'last-month' | 'custom' | 'all'
+export const historyPageSize = 20
 const dateFormatters = new Map<string, Intl.DateTimeFormat>()
 const accounts = new Map(noteAccounts.map(account => [account.id, account.label]))
 const monthNames = ['januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember']

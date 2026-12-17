@@ -2,9 +2,14 @@
 import '~/assets/css/light-theme.css'
 import '~/assets/css/layout-spacing.css'
 import '~/assets/css/gradient-theme.css'
-const { theme } = useTheme()
+import '~/assets/css/history-list.css'
+import '~/assets/css/form-editor.css'
+const { theme, observeBrowserTheme } = useTheme()
 const { language } = useAppLanguage()
 useHead(() => ({ htmlAttrs: { lang: language.value, class: theme.value === 'dark' ? 'theme-dark' : '', style: `color-scheme: ${theme.value}` } }))
+let stopTheme: (() => void) | undefined
+onMounted(() => { stopTheme = observeBrowserTheme() })
+onBeforeUnmount(() => stopTheme?.())
 </script>
 
 <template>

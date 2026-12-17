@@ -10,6 +10,7 @@ import ReceiptViewer from '~/components/ReceiptViewer.vue';
 import HistoryOverview from '~/components/HistoryOverview.vue';
 import AddNoteDialog from '~/components/AddNoteDialog.vue';
 import CardPagination from '~/components/CardPagination.vue';
+import NumberedPagination from '~/components/NumberedPagination.vue';
 import BillsCard from '~/components/BillsCard.vue';
 import NotificationPanel from '~/components/NotificationPanel.vue';
 import PendingNotesCard from '~/components/PendingNotesCard.vue';
@@ -60,7 +61,7 @@ watch(() => [ready.value, noteDialog.value, reminderRoute.query.pengingat] as co
   await navigateTo({ path: reminderRoute.path, query }, { replace: true });
 }, { flush: 'post' });
 const user = useSupabaseUser();
-const greetingName = computed(() => {
+const profileName = computed(() => {
   const name = user.value?.user_metadata?.username;
   return (typeof name === 'string' ? name.trim() : '') || user.value?.email || '';
 });
@@ -84,11 +85,14 @@ onBeforeUnmount(() => window.removeEventListener('scroll', syncNavScroll));
 const reminderClock = ref(new Date());
 const timeGreeting = computed(() => {
   const hour = reminderClock.value.getHours();
-  if (hour >= 5 && hour < 11) return 'Selamat pagi';
-  if (hour >= 11 && hour < 15) return 'Selamat siang';
-  if (hour >= 15 && hour < 19) return 'Selamat sore';
-  return 'Selamat malam';
+  if (hour >= 5 && hour < 11) return { message: 'Selamat pagi', icon: 'light_mode' };
+  if (hour >= 11 && hour < 15) return { message: 'Selamat siang', icon: 'sunny' };
+  if (hour >= 15 && hour < 19) return { message: 'Selamat sore', icon: 'wb_twilight' };
+  return { message: 'Selamat malam', icon: 'dark_mode' };
 });
+const greetingText = computed(() => t(timeGreeting.value.message));
+const greetingName = computed(() => profileName.value ? ` ${profileName.value}` : '');
+const greetingStatus = computed(() => t(', kamu masih aman hari ini.'));
 let reminderTimer: ReturnType<typeof setInterval> | undefined;
 function syncReminderClock() { reminderClock.value = new Date(); today.value = localDate(reminderClock.value); }
 onMounted(() => { syncReminderClock(); reminderTimer = setInterval(syncReminderClock, 30000); window.addEventListener('focus', syncReminderClock); });
@@ -141,6 +145,18 @@ const budgets = computed(() => summarizeBudgets(monthlyBudgets.value, notes.valu
 
 const recentNotes = computed(() => [...notes.value]
   .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)));
+const recentPageSize = 4;
+const recentPage = ref(1);
+const recentPageCount = computed(() => Math.max(1, Math.ceil(recentNotes.value.length / recentPageSize)));
+const currentRecentPage = computed(() => Math.min(recentPage.value, recentPageCount.value));
+const visibleRecentNotes = computed(() => {
+  const start = (currentRecentPage.value - 1) * recentPageSize;
+  return recentNotes.value.slice(start, start + recentPageSize);
+});
+const recentList = ref<HTMLUListElement | null>(null);
+watch(recentPageCount, count => { recentPage.value = Math.min(recentPage.value, count); });
+watch(currentRecentPage, () => { if (recentList.value) recentList.value.scrollTop = 0; });
+watch(() => user.value?.sub, () => { recentPage.value = 1; });
 const toast = ref('');
 const undoId = ref<string | null>(null);
 const undoError = ref('');
@@ -214,15 +230,11 @@ const desktopNavigation = [
   <div class="dashboard-page">
     <h1 data-testid="page-title" class="sr-only">{{ t("Dompet Santai") }}</h1>
     <header class="topbar" :class="{ 'topbar--scrolled': navScrolled }">
-      <div class="user-greeting">
-        <button class="profile-trigger" type="button" :aria-label="t('Edit profil')" aria-haspopup="dialog" @click="profileDialog?.open()"><ProfileAvatar class="avatar" :src="profileImage" :alt="t('Foto profil')" /></button>
-      </div>
-      <div class="topbar__actions">
-        <ThemeToggle /><button
-          class="icon-button notification-trigger"
-          :aria-label="t('Lihat notifikasi')" aria-haspopup="dialog" @click="openNotifications"
-          type="button"
-        >
+      <button class="profile-trigger" type="button" :aria-label="t('Edit profil')" aria-haspopup="dialog" @click="profileDialog?.open()"><ProfileAvatar class="avatar" :src="profileImage" :alt="t('Foto profil')" /></button>
+      <div class="dashboard-brand"><BrandMark /><strong>{{ t('Dompet Santai') }}</strong></div>
+      <div class="header-icon-actions">
+        <ThemeToggle />
+        <button class="icon-button notification-trigger" :aria-label="t('Lihat notifikasi')" aria-haspopup="dialog" @click="openNotifications" type="button">
           <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
           <span v-if="unreadNotifications" class="notification-badge" :aria-label="t('{count} notifikasi belum dibaca', { count: unreadNotifications })">{{ unreadNotifications > 99 ? '99+' : unreadNotifications }}</span>
         </button>
@@ -231,17 +243,26 @@ const desktopNavigation = [
 
     <aside class="desktop-sidebar" :aria-label="t('Navigasi desktop')">
       <div class="desktop-sidebar__brand">
-        <button class="profile-trigger" type="button" :aria-label="t('Edit profil')" aria-haspopup="dialog" @click="profileDialog?.open()"><ProfileAvatar :src="profileImage" :alt="t('Foto profil')" /></button>
-        <div>
-          <strong>{{ t("Dompet Santai") }}</strong>
-        </div>
+        <button
+          class="profile-trigger desktop-sidebar__profile"
+          type="button"
+          :aria-label="t('Lihat profil')"
+          aria-haspopup="dialog"
+          @click="profileDialog?.open()"
+        >
+          <ProfileAvatar :src="profileImage" :alt="t('Foto profil')" />
+          <span class="desktop-sidebar__profile-copy">
+            <strong v-if="profileName" class="desktop-sidebar__profile-name" :title="profileName">{{ profileName }}</strong>
+            <span class="desktop-sidebar__profile-label">{{ t('Lihat profil') }}</span>
+          </span>
+        </button>
       </div>
       <nav class="desktop-sidebar__nav">
         <button
           v-for="item in desktopNavigation"
           :key="item.label"
           type="button"
-          :class="{ 'desktop-sidebar__item--active': menuActive(item.label) }"
+          :class="{ 'desktop-sidebar__item--active': menuActive(item.label), 'history-nav-item': item.label === 'Riwayat' }"
           class="desktop-sidebar__item"
           :aria-current="menuActive(item.label) ? 'page' : undefined" @click="navigateMenu(item.label)"
         >
@@ -258,16 +279,22 @@ const desktopNavigation = [
     </aside>
 
     <header class="desktop-header">
-      <div>
-        <h2 :title="greetingName || undefined">{{ t("Halo,") }} {{ greetingName || t('selamat datang') }}!</h2>
-        <p>{{ t(timeGreeting) }}{{ t(", kamu masih aman hari ini.") }}</p>
+      <div class="desktop-header__identity">
+        <BrandMark class="desktop-header__logo" />
+        <h2 class="dashboard-brand"><strong>{{ t("Dompet Santai") }}</strong></h2>
+        <p class="desktop-greeting" :title="greetingText + greetingName + greetingStatus">
+          <span class="desktop-greeting__icon material-symbols-outlined" aria-hidden="true">{{ timeGreeting.icon }}</span>
+          <span class="desktop-greeting__text"><span>{{ greetingText }}</span><strong v-if="greetingName">{{ greetingName }}</strong><span>{{ greetingStatus }}</span></span>
+        </p>
       </div>
       <div class="desktop-header__actions">
-        <ThemeToggle />
-        <button class="icon-button notification-trigger" :aria-label="t('Lihat notifikasi')" aria-haspopup="dialog" @click="openNotifications" type="button">
-          <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
-          <span v-if="unreadNotifications" class="notification-badge" :aria-label="t('{count} notifikasi belum dibaca', { count: unreadNotifications })">{{ unreadNotifications > 99 ? '99+' : unreadNotifications }}</span>
-        </button>
+        <div class="header-icon-actions">
+          <ThemeToggle />
+          <button class="icon-button notification-trigger" :aria-label="t('Lihat notifikasi')" aria-haspopup="dialog" @click="openNotifications" type="button">
+            <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
+            <span v-if="unreadNotifications" class="notification-badge" :aria-label="t('{count} notifikasi belum dibaca', { count: unreadNotifications })">{{ unreadNotifications > 99 ? '99+' : unreadNotifications }}</span>
+          </button>
+        </div>
         <button class="desktop-add-note" type="button" :aria-label="t('Tambah Catatan')" @click="noteDialog?.open()">
           <span class="material-symbols-outlined">add</span
           ><span>{{ t("Tambah Catatan") }}</span>
@@ -336,6 +363,7 @@ const desktopNavigation = [
       </section>
 
       <div class="home-overview-row">
+        <MonthlySummaryChart v-if="balancesReady" :notes="notes" :today="today" />
         <section class="budget-section widget-card" aria-labelledby="budget-title">
           <div class="section-heading">
             <h2 id="budget-title">{{ t("Kondisi Anggaran") }}</h2>
@@ -344,7 +372,7 @@ const desktopNavigation = [
           <p v-if="budgetError" class="notes-error" role="alert">{{ t(budgetError) }}</p>
           <p v-else-if="!budgetsReady || !ready" class="notes-count">{{ t("Memuat anggaran...") }}</p>
           <DashboardEmptyState v-else-if="!budgets.length" icon="account_balance_wallet" message="Belum ada anggaran bulan ini." action-label="Atur Anggaran" to="/anggaran" />
-          <CardPagination v-else :items="budgets" :page-size="2" :label="t('Kondisi Anggaran')" :reset-key="`${user?.sub}:${today.slice(0, 7)}`" v-slot="{ items }">
+          <CardPagination v-else numbered :items="budgets" :page-size="2" :label="t('Kondisi Anggaran')" :reset-key="`${user?.sub}:${today.slice(0, 7)}`" v-slot="{ items }">
           <div class="budget-list">
             <article
               v-for="budget in items"
@@ -372,7 +400,6 @@ const desktopNavigation = [
           </CardPagination>
 
         </section>
-        <MonthlySummaryChart v-if="balancesReady" :notes="notes" :today="today" />
       </div>
 
       <aside class="side-widgets home-side-widgets">
@@ -387,7 +414,7 @@ const desktopNavigation = [
               <h2 id="savings-title">{{ t("Target Tabungan") }}</h2>
               <span class="material-symbols-outlined">flag</span>
             </div>
-            <CardPagination :items="homeSavings" :page-size="6" :label="t('Target Tabungan')" :reset-key="user?.sub" v-slot="{ items }">
+            <CardPagination numbered hide-single-page :items="homeSavings" :page-size="6" :label="t('Target Tabungan')" :reset-key="user?.sub" v-slot="{ items }">
             <div class="home-savings-list">
             <article v-for="featuredSavings in items" :key="featuredSavings.id" class="home-savings-item">
             <div
@@ -428,28 +455,49 @@ const desktopNavigation = [
             <DashboardEmptyState v-else icon="savings" message="Belum ada target tabungan. Mulai sisihkan dana untuk tujuanmu." action-label="Buat Target Tabungan" to="/tabungan" />
           </section>
       </aside>
-      <section class="recent-notes widget-card" aria-labelledby="recent-notes-title">
-        <div class="section-heading">
-          <h2 id="recent-notes-title">{{ t("Catatan Terbaru") }}</h2>
-          <NuxtLink to="/riwayat" class="view-receipt dashboard-view-link"><span class="material-symbols-outlined" aria-hidden="true">visibility</span><span>{{ t("Lihat semua riwayat") }}</span></NuxtLink>
-        </div>
-        <CardPagination :items="recentNotes" :page-size="4" :label="t('Catatan Terbaru')" :reset-key="user?.sub" v-slot="{ items }">
-        <ul v-if="items.length" class="note-list">
-          <li v-for="note in items" :key="note.id" class="saved-note">
-            <span class="saved-note__icon material-symbols-outlined" aria-hidden="true">{{ categoryFor(note).icon }}</span>
-            <div class="saved-note__copy">
-              <strong>{{ note.description || categoryLabel(categoryFor(note)) }}</strong>
-              <p>{{ categoryLabel(categoryFor(note)) }} &middot; {{ t(noteAccounts.find(account => account.id === note.account)?.label) }} &middot; {{ dateLabel(note.date) }}</p>
-              <button v-if="note.receipt" type="button" class="view-receipt" @click="receiptViewer?.open(note.receipt)"><span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>{{ t("Lihat struk") }}</button>
+      <section class="recent-notes history-transactions history-transactions--static" aria-labelledby="recent-notes-title">
+        <header class="list-heading">
+          <h2 id="recent-notes-title">
+            <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
+            {{ t("Catatan Terbaru") }}
+          </h2>
+          <NuxtLink to="/riwayat" class="dashboard-view-link"><span class="material-symbols-outlined" aria-hidden="true">visibility</span><span>{{ t("Lihat semua riwayat") }}</span></NuxtLink>
+        </header>
+        <ul v-if="visibleRecentNotes.length" ref="recentList" class="history-list">
+          <li v-for="(note, index) in visibleRecentNotes" :key="note.id" class="saved-note">
+            <h3 v-if="note.date !== visibleRecentNotes[index - 1]?.date" class="history-day">
+              <span class="material-symbols-outlined" aria-hidden="true">calendar_today</span>
+              {{ dateLabel(note.date) }}
+            </h3>
+            <div class="history-row">
+              <span class="transaction-icon material-symbols-outlined" aria-hidden="true">{{ categoryFor(note).icon }}</span>
+              <div class="transaction-copy">
+                <strong>{{ note.description || categoryLabel(categoryFor(note)) }}</strong>
+                <span>{{ categoryLabel(categoryFor(note)) }} &middot; {{ t(noteAccounts.find(account => account.id === note.account)?.label) }}</span>
+                <button v-if="note.receipt" type="button" class="view-receipt" @click="receiptViewer?.open(note.receipt)"><span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>{{ t("Lihat struk") }}</button>
+              </div>
+              <div class="transaction-values">
+                <strong class="transaction-amount" :class="{ 'recent-income': note.type === 'income' }">
+                  <span class="sr-only">{{ note.type === 'income' ? t('Pemasukan') : t('Pengeluaran') }}</span>
+                  {{ note.type === 'income' ? '+' : '−' }}{{ formatRupiah(note.amount) }}
+                </strong>
+              </div>
             </div>
-            <span class="saved-note__amount" :class="{ 'saved-note__amount--income': note.type === 'income' }">
-              <span class="sr-only">{{ note.type === 'income' ? t('Pemasukan') : t('Pengeluaran') }}</span>
-              {{ note.type === 'income' ? '+' : '\u2212' }}{{ formatRupiah(note.amount) }}
-            </span>
           </li>
         </ul>
-        <DashboardEmptyState v-else icon="edit_note" message="Belum ada catatan keuangan." description="Catatan yang kamu simpan akan muncul di sini. Mulai dari pengeluaran atau pemasukan pertamamu." action-label="Buat catatan pertama" @action="noteDialog?.open()" />
-        </CardPagination>
+        <DashboardEmptyState v-else class="recent-notes-empty" icon="edit_note" message="Belum ada catatan keuangan." description="Catatan yang kamu simpan akan muncul di sini. Mulai dari pengeluaran atau pemasukan pertamamu." action-label="Buat catatan pertama" @action="noteDialog?.open()" />
+        <NumberedPagination
+          v-if="recentNotes.length"
+          class="history-pagination"
+          show-numbers-on-mobile
+          :page="currentRecentPage"
+          :page-count="recentPageCount"
+          :page-size="recentPageSize"
+          :total="recentNotes.length"
+          item-label=""
+          :navigation-label="t('Halaman {label}', { label: t('Catatan Terbaru') })"
+          @change="recentPage = $event"
+        />
       </section>
     </main>
     <main v-else-if="settingsPage" class="dashboard-content">
@@ -506,7 +554,7 @@ const desktopNavigation = [
         v-for="item in navigation"
         :key="item.label"
         type="button"
-        :class="{ 'bottom-nav__item--active': menuActive(item.label) }"
+        :class="{ 'bottom-nav__item--active': menuActive(item.label), 'history-nav-item': item.label === 'Riwayat' }"
         class="bottom-nav__item"
         :aria-current="menuActive(item.label) ? 'page' : undefined" @click="navigateMenu(item.label)"
       >
@@ -525,7 +573,6 @@ const desktopNavigation = [
 .savings-card--featured { display: flex; flex-direction: column; }
 .savings-card--featured :deep(.paginated-card) { display: flex; flex: 1; flex-direction: column; }
 .home-savings-list { margin-top: var(--home-space, .8rem); }
-.savings-card--featured :deep(.card-pagination) { margin-top: auto; }
 .savings-card--empty { display: flex; flex-direction: column; }
 .savings-card__action { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.75rem; margin-top: 1rem; padding: .65rem 1rem; border: 0; border-radius: .75rem; color: #fff; font-size: .78rem; font-weight: 800; text-decoration: none; box-shadow: 0 .3rem .7rem rgb(70 48 115 / 18%); }
 .savings-card__action .material-symbols-outlined { font-size: 1.1rem; }
@@ -536,27 +583,21 @@ const desktopNavigation = [
 .home-savings-item .savings-card__copy h3 { overflow-wrap: anywhere; }
 .note-toast.note-toast--inline { position: static; width: auto; max-width: none; transform: none; margin: 1rem 0; box-shadow: none; }
 .budget-card__name { min-width: 0; }
-.budget-card__name > span:last-child, .saved-note__copy p { min-width: 0; overflow-wrap: anywhere; }
+.budget-card__name > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .preview-notice { display: flex; align-items: flex-start; gap: .5rem; margin: 1rem 0 0; padding: .75rem .85rem; border: 1px solid var(--line); border-radius: .65rem; color: var(--muted); background: var(--surface); font-size: .73rem; line-height: 1.6; }
 .preview-notice .material-symbols-outlined { flex: none; margin-top: .1rem; color: var(--teal); font-size: 1.1rem; }
 .offline-snapshot-notice { margin-inline: var(--page-gutter); }
 @media (min-width: 64rem) { .offline-snapshot-notice { margin-left: calc(17.5rem + var(--page-gutter)); } }
 .notes-error { color: var(--danger); font-size: .78rem; line-height: 1.5; }
-.recent-notes { display: flex; flex-direction: column; margin-top: 1.5rem; }
-.recent-notes > :deep(.paginated-card) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.note-list { padding: 0; margin: .75rem 0 0; list-style: none; }
-.saved-note { display: flex; align-items: center; gap: .75rem; padding: .85rem 0; border-top: 1px solid var(--line); }
-.recent-notes .note-list > .saved-note:first-child { border-top: 0; }
-.saved-note__icon { display: grid; flex: none; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .75rem; color: var(--teal); background: color-mix(in srgb, var(--teal) 10%, var(--surface)); font-size: 1.2rem; }
-.saved-note__copy { flex: 1; min-width: 0; }
-.saved-note__copy strong { display: block; overflow-wrap: anywhere; font-size: .8rem; }
-.saved-note__copy p { margin: .25rem 0 0; color: var(--muted); font-size: .68rem; line-height: 1.5; }
+.recent-notes { min-height: 36rem; }
+.recent-notes .list-heading { flex-wrap: wrap; }
+.recent-notes .dashboard-view-link { margin-inline-start: auto; }
+.recent-notes > .recent-notes-empty { padding-inline: var(--history-list-gutter); }
+.recent-income { color: var(--teal); }
 .view-receipt { display: inline-flex; align-items: center; gap: .25rem; min-height: 2rem; margin-top: .2rem; padding: .25rem .4rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--teal); background: var(--canvas); font: inherit; font-size: .7rem; cursor: pointer; }
 .view-receipt .material-symbols-outlined { font-size: 1rem; }
 .view-receipt:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 html.theme-dark .view-receipt { color: var(--teal); }
-.saved-note__amount { flex: none; font-size: .85rem; font-weight: 800; }
-.saved-note__amount--income { color: var(--teal); }
 .notes-count { color: var(--muted); font-size: .72rem; line-height: 1.5; }
 .note-toast { position: fixed; bottom: 2rem; left: calc(50% + 8.75rem); z-index: 40; width: max-content; max-width: min(32rem, calc(100% - 2rem)); transform: translateX(-50%); padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .85rem; color: var(--ink); background: var(--surface); box-shadow: 0 .5rem 2rem rgb(0 0 0 / 18%); }
 .note-toast__row { display: flex; align-items: center; gap: .65rem; font-size: .78rem; }
@@ -565,16 +606,15 @@ html.theme-dark .view-receipt { color: var(--teal); }
 .note-toast .dismiss-toast { display: grid; place-items: center; color: var(--muted); }
 .dismiss-toast .material-symbols-outlined { font-size: 1.1rem; }
 .note-toast button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-html.theme-dark .saved-note__amount--income { color: var(--teal); }
-@media (max-width: 1023px) { .note-toast { bottom: 10.5rem; left: 50%; } }
+@media (max-width: 1023px) { .note-toast { bottom: calc(10.5rem + var(--bottom-nav-safe-padding)); left: 50%; } }
 @media (max-width: 480px) {
-  .saved-note { flex-wrap: wrap; gap: .5rem; }
-  .saved-note__copy { flex-basis: calc(100% - 3.5rem); }
-  .saved-note__amount { margin-left: 3rem; }
   .note-toast { padding: .5rem .65rem; }
   .note-toast__row { gap: .4rem; font-size: .72rem; }
 }
 .dashboard-page {
+  --header-gap: clamp(.5rem, 1.5vw, .75rem);
+  --bottom-nav-padding: .75rem;
+  --bottom-nav-safe-padding: max(0px, calc(env(safe-area-inset-bottom) - var(--bottom-nav-padding)));
   --teal: #006a61;
   --teal-dark: #005149;
   --teal-pale: #d2f1e9;
@@ -587,7 +627,7 @@ html.theme-dark .saved-note__amount--income { color: var(--teal); }
   --warning: #8c5100;
   --danger: #ba1a1a;
   min-height: 100vh;
-  padding-bottom: 7.5rem;
+  padding-bottom: calc(7.5rem + var(--bottom-nav-safe-padding));
   color: var(--ink);
   background: var(--canvas);
 }
@@ -605,7 +645,8 @@ html.theme-dark .saved-note__amount--income { color: var(--teal); }
   z-index: 20;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: space-around;
+  gap: var(--header-gap);
   height: 4.25rem;
   padding: 0 1.25rem;
   background: rgb(250 251 248 / 92%);
@@ -623,30 +664,25 @@ html.theme-dark .saved-note__amount--income { color: var(--teal); }
 }
 .topbar--scrolled::after { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .topbar::after { transition: none; } }
-.topbar__actions {
-  display: flex;
-  align-items: center;
-  gap: 0.15rem;
-}
-.user-greeting {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  color: var(--teal);
-  font-size: 0.8125rem;
-  font-weight: 800;
-}
 .page-date { display: inline-flex; align-items: center; gap: .45rem; width: fit-content; max-width: 100%; padding: .4rem .7rem; border: 1px solid color-mix(in srgb, var(--teal) 16%, var(--line)); border-radius: .7rem; color: var(--muted); background: color-mix(in srgb, var(--teal) 5%, var(--surface)); font-size: .73rem; font-weight: 700; line-height: 1.35; text-transform: capitalize; }
 .page-date--compact { padding: .35rem .55rem; font-size: .68rem; white-space: nowrap; }
 .page-date--full { gap: .25rem; padding: .25rem .4rem; font-size: .58rem; }
 .page-date--full .material-symbols-outlined { font-size: .85rem; }
 .page-date .material-symbols-outlined { color: var(--teal); font-size: 1rem; }
+@media (min-width: 64rem) {
+  .page-date--full { font-size: calc(.58rem + 2px); }
+}
 .profile-trigger { display: grid; place-items: center; flex-shrink: 0; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
 .profile-trigger:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
-.topbar__actions { flex-shrink: 0; }
-.desktop-sidebar__brand > div { min-width: 0; }
-.desktop-header > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.dashboard-brand { display: flex; min-width: 0; align-items: center; gap: var(--header-gap); }
+.dashboard-brand strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .dashboard-brand {
+  --brand-mark-size: 1.75rem;
+  color: var(--teal);
+  font-size: .8125rem;
+  font-weight: 800;
+}
+.topbar .dashboard-brand strong { white-space: normal; }
 .avatar {
   flex-shrink: 0;
   width: 2rem;
@@ -667,6 +703,18 @@ html.theme-dark .saved-note__amount--income { color: var(--teal); }
 }
 .icon-button:hover {
   background: #edf1ed;
+}
+.header-icon-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: .375rem;
+}
+.header-icon-actions .notification-trigger,
+.header-icon-actions :deep(.theme-toggle) {
+  flex-shrink: 0;
+  width: 2.75rem;
+  height: 2.75rem;
 }
 .desktop-sidebar {
   display: none;
@@ -1012,7 +1060,7 @@ html.theme-dark .saved-note__amount--income { color: var(--teal); }
 .add-note {
   position: fixed;
   right: 1.25rem;
-  bottom: 6.65rem;
+  bottom: calc(6.65rem + var(--bottom-nav-safe-padding));
   z-index: 30;
   display: inline-flex;
   align-items: center;
@@ -1037,13 +1085,13 @@ html.theme-dark .saved-note__amount--income { color: var(--teal); }
 }
 .bottom-nav {
   position: fixed;
-  right: 1.25rem;
+  inset-inline: clamp(.75rem, 4vw, 1.25rem);
   bottom: 0.75rem;
-  left: 1.25rem;
   z-index: 25;
   display: flex;
   justify-content: space-around;
-  padding: 0.45rem 0.2rem max(0.45rem, env(safe-area-inset-bottom));
+  padding: var(--bottom-nav-padding) clamp(.375rem, 2vw, .75rem);
+  padding-bottom: calc(var(--bottom-nav-padding) + var(--bottom-nav-safe-padding));
   border: 1px solid #edf0ec;
   border-radius: 0.85rem;
   background: rgb(255 255 255 / 96%);
@@ -1052,15 +1100,21 @@ html.theme-dark .saved-note__amount--income { color: var(--teal); }
 }
 .bottom-nav__item {
   display: flex;
-  min-width: 3.4rem;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 6rem;
+  min-height: 2.75rem;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 0.18rem;
+  padding: .375rem clamp(.25rem, 1vw, .5rem);
   border: 0;
   color: var(--muted);
   background: transparent;
   font: inherit;
   font-size: 0.56rem;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .bottom-nav__item .material-symbols-outlined {
@@ -1132,6 +1186,7 @@ html.theme-dark .dashboard-page {
   background: #1c2120;
 }
 .theme-dark .desktop-sidebar__item:hover,
+.theme-dark .desktop-sidebar__profile:hover,
 .theme-dark .desktop-sidebar__logout:hover {
   background: #293431;
 }
@@ -1186,16 +1241,38 @@ html.theme-dark .dashboard-page {
   }
   .desktop-sidebar__brand {
     display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    padding: 0 0.75rem;
-    color: var(--teal);
-    font-size: 1rem;
-    font-weight: 800;
-    letter-spacing: -0.04em;
+    align-items: stretch;
   }
-  .desktop-sidebar__brand .material-symbols-outlined {
-    font-size: 1.4rem;
+  .desktop-sidebar__profile {
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+    gap: var(--header-gap);
+    color: var(--ink);
+    font: inherit;
+    text-align: start;
+  }
+  .desktop-sidebar__profile img {
+    width: 3rem;
+    height: 3rem;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .desktop-sidebar__profile-copy {
+    display: grid;
+    min-width: 0;
+    max-width: 100%;
+    gap: .2rem;
+    line-height: 1.3;
+  }
+  .desktop-sidebar__profile-name {
+    overflow: hidden;
+    font-size: .875rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .desktop-sidebar__profile-label {
+    color: var(--muted);
+    font-size: .75rem;
   }
   .desktop-sidebar__nav {
     display: grid;
@@ -1206,10 +1283,7 @@ html.theme-dark .dashboard-page {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    width: 100%;
-    padding: 0.8rem 0.75rem;
     border: 0;
-    border-radius: 0.6rem;
     color: var(--muted);
     background: transparent;
     font: inherit;
@@ -1219,6 +1293,7 @@ html.theme-dark .dashboard-page {
     cursor: pointer;
   }
   .desktop-sidebar__item:hover,
+  .desktop-sidebar__profile:hover,
   .desktop-sidebar__logout:hover {
     background: #eff4f1;
   }
@@ -1231,17 +1306,14 @@ html.theme-dark .dashboard-page {
   }
   .desktop-sidebar__settings {
     margin-top: auto;
-    padding: 1rem 1.5rem 0;
+    padding-top: 1rem;
     border-top: 1px solid var(--line);
   }
   .desktop-sidebar__logout {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    width: 100%;
-    padding: 0.8rem 0.75rem;
     border: 0;
-    border-radius: 0.6rem;
     color: var(--muted);
     background: transparent;
     font: inherit;
@@ -1284,36 +1356,12 @@ html.theme-dark .dashboard-page {
     width: 17.5rem;
     padding: 2rem 0;
   }
-  .desktop-sidebar__brand {
-    gap: 1rem;
-    padding: 0 1.5rem 2rem;
-    font-size: 0.95rem;
-  }
-  .desktop-sidebar__brand img {
-    width: 3rem;
-    height: 3rem;
-    border-radius: 999px;
-    object-fit: cover;
-  }
-  .desktop-sidebar__brand strong,
-  .desktop-sidebar__brand span {
-    display: block;
-  }
-  .desktop-sidebar__brand span {
-    margin-top: 0.15rem;
-    color: var(--muted);
-    font-size: 0.65rem;
-    font-weight: 500;
-    letter-spacing: 0;
-  }
   .desktop-sidebar__nav {
     gap: 0;
     margin-top: 0.25rem;
   }
   .desktop-sidebar__item {
     gap: 1rem;
-    padding: 0.85rem 1.5rem;
-    border-radius: 0;
     font-size: 0.78rem;
     font-weight: 500;
   }
@@ -1330,31 +1378,74 @@ html.theme-dark .dashboard-page {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-content);
+    gap: var(--header-gap);
     margin-left: 17.5rem;
     padding: 1.35rem 3rem 1rem;
     border-bottom: 1px solid #e1e3e4;
     background: var(--canvas);
   }
-  .desktop-header h2 {
+  .desktop-header .dashboard-brand {
     margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-size: 1.35rem;
     line-height: 1.2;
     letter-spacing: -0.04em;
   }
-  .desktop-header p {
-    margin: 0.22rem 0 0;
+  .desktop-header__identity {
+    --brand-mark-size: 2.25rem;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--header-gap);
+    min-width: 0;
+  }
+  .desktop-header__logo { grid-row: span 2; }
+  .desktop-greeting {
+    display: flex;
+    align-items: center;
+    justify-self: start;
+    gap: .4rem;
+    box-sizing: border-box;
+    max-width: 100%;
+    margin: .5rem 0 0;
+    padding: .15rem .6rem .15rem .25rem;
+    border: 1px solid color-mix(in srgb, var(--teal) 24%, var(--line));
+    border-radius: 999px;
+    background: linear-gradient(105deg, var(--teal-soft), var(--surface));
     color: var(--muted);
-    font-size: 0.73rem;
+    font-size: .75rem;
+    line-height: 1.4;
+  }
+  .desktop-greeting__icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.2rem;
+    height: 1.2rem;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--teal) 14%, var(--surface));
+    color: var(--teal-dark);
+    font-size: .875rem;
+  }
+  .desktop-greeting__text {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .desktop-greeting__text strong {
+    min-width: 0;
+    margin-inline-start: .3em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--teal-dark);
+    font-weight: 800;
   }
   .desktop-header__actions {
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 1rem;
+    gap: var(--header-gap);
   }
   .desktop-add-note {
     display: inline-flex;
@@ -1445,7 +1536,6 @@ html.theme-dark .dashboard-page {
     --warm: #b69afa;
     --warning: #a8c7fa;
     --danger: #ffb4ab;
-    background: #121212;
   }
   .theme-dark .desktop-sidebar,
   .theme-dark .desktop-header {
@@ -1460,7 +1550,7 @@ html.theme-dark .dashboard-page {
   .theme-dark .budget-card,
   .theme-dark .widget-card {
     border-color: #333333;
-    background: #1e1e1e;
+    background-color: #1e1e1e;
   }
   .theme-dark .summary-card--primary {
     border-color: color-mix(in srgb, var(--teal) 50%, transparent);

@@ -17,39 +17,39 @@ html .dashboard-page :is(.settings-heading, .savings-heading, .budget-overview >
 }
 html .dashboard-page :is(.settings-heading, .savings-heading, .budget-overview > .page-heading, .history-page > .history-heading) p { margin: 0; }
 html .dashboard-page :is(.settings-heading, .savings-heading, .budget-overview > .page-heading, .history-page > .history-heading) h2 { margin: var(--space-small) 0; }
-html .dashboard-page :is(.summary-grid, .content-grid, .side-widgets, .metrics, .category-cards, .history-summary, .savings-summary, .target-grid, .wallet-grid, .preferences-grid, .history-toolbar, .history-filters, .date-range) { gap: var(--space-content); }
-html .dashboard-page :is(.summary-card, .budget-card, .widget-card, .summary-metrics > div, .category-card, .history-summary article, .savings-summary article, .target-card, .goal-detail, .savings-history, .settings-card, .detail-card, .unbudgeted, .transactions) { padding: var(--card-padding); }
-html .dashboard-page :is(.summary-grid, .content-grid, .recent-notes, .history-summary, .savings-history, .unbudgeted, .transactions, .detail-metrics) { margin-top: var(--space-section); }
+html .dashboard-page :is(.summary-grid, .content-grid, .side-widgets, .metrics, .category-cards, .history-summary, .savings-summary, .target-grid, .wallet-grid, .preferences-grid) { gap: var(--space-content); }
+html .dashboard-page :is(.summary-card, .budget-card, .widget-card, .summary-metrics > div, .category-card, .history-summary article, .savings-summary article, .target-card, .goal-detail, .settings-card, .detail-card, .unbudgeted) { padding: var(--card-padding); }
+html .dashboard-page :is(.summary-grid, .content-grid, .recent-notes, .history-summary, .unbudgeted, .detail-metrics) { margin-top: var(--space-section); }
 html .dashboard-page :is(.settings-links, .period-row, .summary-metrics, .savings-summary, .settings-card) { margin-bottom: var(--space-section); }
 html .dashboard-page .preferences-grid { margin-bottom: var(--space-section); }
 html .dashboard-page .preferences-grid .settings-card { margin-bottom: 0; }
-html .dashboard-page :is(.settings-links, .target-filters, .actions, .detail-actions, .editor-footer) { gap: var(--space-small); }
-html .dashboard-page :is(.actions, .detail-actions, .editor-footer) { margin-top: var(--space-content); }
+html .dashboard-page :is(.settings-links, .target-filters, .actions, .detail-actions) { gap: var(--space-small); }
+html .dashboard-page :is(.actions, .detail-actions) { margin-top: var(--space-content); }
 html .dashboard-page .settings-save .actions { margin-top: 0; }
 html .dashboard-page .target-filters { margin: var(--space-section) 0; }
-html .dashboard-page .list-heading { margin: var(--space-section) 0 var(--space-content); }
 html .dashboard-page .settings-card .section-heading { gap: var(--space-content); margin-bottom: var(--space-content); }
-html .dashboard-page :is(.history-row, .wallet-setting, .category-fields, .reminders) { padding: var(--space-content); }
-html .dashboard-page :is(.history-empty, .savings-empty, .empty-state) { padding: calc(var(--space-section) * 2) var(--card-padding); margin-top: var(--space-content); }
+html .dashboard-page :is(.wallet-setting, .category-fields, .reminders) { padding: var(--space-content); }
+html .dashboard-page :is(.savings-empty, .empty-state) { padding: calc(var(--space-section) * 2) var(--card-padding); margin-top: var(--space-content); }
 html .dashboard-page :is(.profile-content, .note-fields) { padding: var(--card-padding); }
-html .dashboard-page :is(.profile-header, .note-header, .receipt-viewer > header, .receipt-camera > header) { padding: var(--space-content) var(--card-padding); }
-html .dashboard-page :is(.budget-editor, .savings-editor, .settings-dialog, .history-detail) { padding: var(--card-padding); }
-html .dashboard-page :is(.profile-content, .note-fields, .savings-editor, .history-detail) { padding-bottom: max(var(--card-padding), env(safe-area-inset-bottom)); }
+html .dashboard-page :is(.profile-header, .form-modal-header, .receipt-viewer > header, .receipt-camera > header) { padding: var(--space-content) var(--card-padding); }
+html .dashboard-page :is(.savings-editor, .settings-dialog) { padding: var(--card-padding); }
+html .dashboard-page :is(.profile-content, .note-fields, .savings-editor) { padding-bottom: max(var(--card-padding), env(safe-area-inset-bottom)); }
 html .dashboard-page .desktop-sidebar__nav { gap: var(--space-small); }
-html .dashboard-page .desktop-sidebar__item { padding-block: var(--space-content); }
 @media (min-width: 48rem) {
   html .dashboard-page { --page-gutter: 2rem; --page-padding: 2rem; --card-padding: 1.5rem; }
 }
 @media (min-width: 64rem) {
   html .dashboard-page { --desktop-header-height: 6.5rem; }
-  html .dashboard-page :is(.desktop-header, .desktop-sidebar__brand) {
-    min-height: var(--desktop-header-height);
-    padding: var(--space-section) var(--page-gutter);
-  }
+  html .dashboard-page :is(.desktop-header, .desktop-sidebar__brand) { min-height: var(--desktop-header-height); }
+  html .dashboard-page .desktop-header { padding: var(--space-section) var(--page-gutter); }
   html .dashboard-page .desktop-sidebar { padding-top: 0; }
   html .dashboard-page .desktop-sidebar__brand { border-bottom: 1px solid var(--line); }
   html .dashboard-page .desktop-sidebar__nav { margin-top: var(--space-section); }
-  html .dashboard-page .desktop-sidebar__item { padding-inline: var(--page-gutter); }
+  html .dashboard-page :is(.desktop-sidebar__item, .desktop-sidebar__profile, .desktop-sidebar__logout) {
+    width: 100%;
+    padding: var(--space-content) var(--page-gutter);
+    border-radius: 0;
+  }
   html .dashboard-page .desktop-sidebar__item--active { padding-left: calc(var(--page-gutter) - .25rem); }
 }
 
@@ -90,16 +90,26 @@ html .dashboard-page .home-content .dashboard-view-link {
   display: inline-flex;
   align-items: center;
   gap: .4rem;
-  padding: 0;
+  min-height: 2.25rem;
+  padding: .3rem .5rem;
   border: 0;
+  border-radius: .5rem;
   color: var(--teal);
   background: transparent;
   font-family: inherit;
-  font-size: .78rem;
+  font-size: .75rem;
   font-weight: 700;
   line-height: 1.25;
   text-decoration: none;
   cursor: pointer;
+}
+html .dashboard-page .home-content .dashboard-view-link:is(:hover, :focus-visible) {
+  color: var(--teal-dark);
+  background: var(--teal-soft);
+}
+html .dashboard-page .home-content .dashboard-view-link:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
 }
 html .dashboard-page .home-content .dashboard-view-link .material-symbols-outlined { font-size: 1rem; }
 html .dashboard-page .home-content > * { min-width: 0; margin-block: 0; }
@@ -110,15 +120,37 @@ html .dashboard-page .home-content :is(.summary-card, .widget-card, .budget-card
   padding: var(--card-padding);
 }
 html .dashboard-page .home-content :is(.summary-grid, .home-overview-row, .home-side-widgets) > :is(.summary-card, .widget-card) { margin-block: 0; }
+html .dashboard-page .home-content :is(.section-heading, .chart-heading, .savings-card__heading, .list-heading) h2,
+html .dashboard-page .home-content .summary-card__label,
+html .dashboard-page :is(.history-page .history-transactions, .savings-history) > .list-heading h3 {
+  font-size: clamp(.875rem, .8rem + .25vw, 1rem);
+}
+html .dashboard-page :is(.home-content .recent-notes, .history-page .history-transactions, .savings-history) {
+  :is(.transaction-copy > strong, .transaction-amount) {
+    font-size: clamp(.8125rem, .75rem + .2vw, .875rem);
+  }
+  :is(.history-day, .transaction-copy > span, .transaction-balance) {
+    font-size: clamp(.6875rem, .65rem + .12vw, .71875rem);
+  }
+}
+html .dashboard-page .home-content .recent-notes {
+  :is(.recent-notes-empty > p, .home-empty-action) {
+    font-size: clamp(.75rem, .7rem + .2vw, .8rem);
+  }
+  :is(.empty-description, .page-range, .page-controls button, .page-fraction, .page-gap) {
+    font-size: clamp(.6875rem, .65rem + .12vw, .71875rem);
+  }
+  .transaction-copy .view-receipt {
+    font-size: .6875rem;
+  }
+}
 html .dashboard-page .home-content .budget-list { margin-top: var(--home-space); }
-html .dashboard-page .home-content .note-list { margin-top: 0; }
 html .dashboard-page .home-content :is(.section-heading, .savings-card__heading) {
   gap: var(--space-small);
   flex-wrap: wrap;
 }
 html .dashboard-page .home-content .widget-card > p { margin: var(--home-space) 0 0; line-height: 1.6; }
 html .dashboard-page .home-content .notes-empty { padding: var(--home-space) 0; }
-html .dashboard-page .home-content .saved-note { padding-block: var(--home-space); gap: var(--space-content); }
 html .dashboard-page .home-content .side-widgets { position: static; }
 html .dashboard-page .home-content .home-overview-row {
   display: grid;
@@ -136,7 +168,6 @@ html .dashboard-page .home-content .budget-section > .paginated-card {
   flex: 1;
   flex-direction: column;
 }
-html .dashboard-page .home-content .budget-section .card-pagination { margin-top: auto; }
 @media (min-width: 64rem) {
   html .dashboard-page .home-content {
     max-width: 92rem;
@@ -162,33 +193,36 @@ html .dashboard-page .home-content .budget-section .card-pagination { margin-top
   html .dashboard-page .home-content .bills-card { min-height: 48rem; }
   html .dashboard-page .home-content .savings-card { min-height: 48rem; }
   html .dashboard-page .home-content .recent-notes {
-    display: flex;
-    flex-direction: column;
     max-height: 36rem;
-    box-sizing: border-box;
     overflow: hidden;
   }
-  html .dashboard-page .home-content .recent-notes > .paginated-card {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
+  html .dashboard-page .home-content .recent-notes > .history-list {
     min-height: 0;
-  }
-  html .dashboard-page .home-content .recent-notes .note-list {
-    flex: 1 1 auto;
-    min-height: 0;
-    margin-top: 0;
     overflow-y: auto;
   }
-  html .dashboard-page .home-content .recent-notes .notes-empty { margin-block: auto; }
-  html .dashboard-page .home-content .recent-notes .card-pagination {
-    margin-top: auto;
-  }
+  html .dashboard-page .home-content .recent-notes > :is(.list-heading, .history-pagination) { flex: none; }
 }
 @media (max-width: 47.99rem) {
   html .dashboard-page .note-reminder-notice__main {
     align-items: flex-start;
     flex-direction: column;
     gap: .75rem;
+  }
+}
+@media (max-width: 640px) {
+  html .dashboard-page .home-content :is(.home-heading__description, .note-reminder-notice__message) {
+    font-size: .75rem;
+  }
+  html .dashboard-page :is(.category-card h4, .target-card .target-name) {
+    font-size: .9375rem;
+  }
+  html .dashboard-page :is(.category-card .budget-spent strong, .target-card .target-amount) {
+    font-size: 1.0625rem;
+  }
+  html .dashboard-page :is(.category-card :is(.budget-spent span, .wallet-preference, .card-footer), .target-card :is(.target-caption, .target-progress, .target-footer)) {
+    font-size: .75rem;
+  }
+  html .dashboard-page :is(.category-card .status, .target-card .badge) {
+    font-size: .6875rem;
   }
 }

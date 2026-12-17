@@ -33,7 +33,7 @@ export function useSettings() {
   const ready = cloud.ready
   const error = cloud.error
 
-  async function save(patch: Partial<Pick<AppSettings, 'openingBalances' | 'activeAccounts' | 'theme' | 'reminders'>>, revision: number) {
+  async function save(patch: Partial<Pick<AppSettings, 'openingBalances' | 'activeAccounts' | 'reminders'>>, revision: number) {
     if (!ready.value) throw new Error(error.value || 'Silakan masuk kembali.')
     if (data.value.revision !== revision) throw new Error('Pengaturan berubah di perangkat lain. Muat ulang isian sebelum menyimpan.')
     const next = readSettings(JSON.stringify({ ...data.value, ...patch, revision: revision + 1 }))

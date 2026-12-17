@@ -29,7 +29,10 @@ async function mockRecovery(page: Page) {
   await page.route('**/api/profile/photo', route => route.fulfill({ status: 404, json: { message: 'No photo' } }))
   await page.route('**/rest/v1/**', async route => {
     const request = route.request()
-    if (new URL(request.url()).pathname.endsWith('/get_finance_snapshot')) {
+    const path = new URL(request.url()).pathname
+    if (path.endsWith('/profiles') && request.method() === 'GET') {
+      await route.fulfill({ json: [{ username: '', onboarding_goal: '', onboarding_completed_at: '2026-01-01T00:00:00Z' }] })
+    } else if (path.endsWith('/get_finance_snapshot')) {
       await route.fulfill({ json: { profile: { id }, settings: { theme: state.theme }, wallets: [], categories: [],
         transactions: [], budgets: [], goals: [], movements: [], _meta: { fingerprint: 'test' } } })
     } else if (request.method() === 'GET') await route.fulfill({ json: [] })
@@ -131,7 +134,7 @@ test('password recovery: email, PKCE exchange, update, local logout, and sign in
   await page.getByRole('link', { name: 'Masuk dengan kata sandi baru' }).click()
   await page.getByLabel('Alamat email').fill(state.user.email)
   await page.getByLabel('Kata sandi', { exact: true }).fill('new-test-password-123')
-  await page.getByRole('button', { name: 'Masuk ke Dompet Santai', exact: true }).click()
+  await page.getByRole('button', { name: 'Masuk', exact: true }).click()
   await expect(page.getByTestId('page-title')).toBeVisible()
   expect(state.exchanges).toBe(1)
   expect(state.updates).toEqual(['new-test-password-123'])

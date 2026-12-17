@@ -34,7 +34,7 @@ async function signIn(page: Page, service: Service, id = a, bills = ['internet']
   await page.waitForFunction(() => (document.querySelector('#__nuxt') as any)?.__vue_app__?.$nuxt?.isHydrating === false)
   await page.getByLabel('Alamat email').fill(user.email)
   await page.getByLabel('Kata sandi', { exact: true }).fill('test-password-123')
-  await page.getByRole('button', { name: 'Masuk ke Dompet Santai', exact: true }).click()
+  await page.getByRole('button', { name: 'Masuk', exact: true }).click()
   await expect(page.getByTestId('page-title')).toBeVisible()
   await page.addStyleTag({ content: '#nuxt-devtools-container { display:none !important }' })
 }
@@ -71,11 +71,15 @@ test('read markers synchronize between independent browser devices and preserve 
   try {
     await signIn(other, service)
     const one = await panel(page), two = await panel(other)
+    await two.getByRole('button', { name: 'Sudah dibaca 0', exact: true }).click()
+    await expect(two.getByRole('heading', { name: 'Belum ada notifikasi yang dibaca' })).toBeVisible()
     await one.getByRole('button', { name: 'Tandai semua dibaca' }).click()
     await expect.poll(() => service.rows.size).toBe(1)
     const timestamp = [...service.rows.values()][0]!.read_at
     expect(Number.isFinite(Date.parse(timestamp))).toBe(true)
     await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(two.getByRole('button', { name: 'Sudah dibaca 1', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(two.locator('.notification-item')).toHaveCount(1)
     await expect(two.locator('.unread-dot')).toHaveCount(0)
     expect(await other.evaluate(() => localStorage.getItem('dompet-santai-notifications-v1:' + '00000000-0000-4000-8000-000000000123'))).toBeNull()
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -118,6 +122,7 @@ test('a bill becoming overdue has a different unread stage on every device', asy
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(dialog.locator('.notification-item')).toContainText('Terlambat 1 hari')
   await expect(dialog.locator('.unread-dot')).toHaveCount(1)
+  await expect(dialog.getByRole('button', { name: 'Sudah dibaca 0', exact: true })).toBeVisible()
   expect(service.rows.has(a + ':' + readKey('internet', 'late'))).toBe(false)
 })
 

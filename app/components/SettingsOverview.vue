@@ -1,13 +1,15 @@
 <script setup lang="ts">
 
+import { motion, useReducedMotion } from 'motion-v'
 import BaseModal from './BaseModal.vue'
 import PushReminderSettings from './PushReminderSettings.vue'
 import ProfileAvatar from './ProfileAvatar.vue'
 import SettingsFeedback from './SettingsFeedback.vue'
 import { noteAccounts } from '~/utils/notes'
 import { validateDocuments, type FinanceBackup } from '~/utils/backup'
-import type { AppSettings } from '~/utils/settings'
+import type { AppSettings, ThemePreference } from '~/utils/settings'
 const { t } = useAppLanguage()
+const { preference: themePreference, setPreference: setThemePreference } = useTheme()
 
 withDefaults(defineProps<{ profileImage?: string }>(), { profileImage: '/avatar-default.svg' })
 const user = useSupabaseUser()
@@ -20,13 +22,14 @@ const sections = [
   { id: 'data', label: 'Data', icon: 'backup' },
 ] as const
 type Section = (typeof sections)[number]['id']
-const editableSections = ['dompet', 'tampilan', 'pengingat'] as const
+const editableSections = ['dompet', 'pengingat'] as const
 const themeOptions = [
   { value: 'light', label: 'Terang', icon: 'light_mode', description: 'Permukaan cerah dan aksen ungu.' },
   { value: 'dark', label: 'Gelap', icon: 'dark_mode', description: 'Permukaan gelap yang nyaman.' },
   { value: 'system', label: 'Ikuti perangkat', icon: 'devices', description: 'Menyesuaikan tema perangkatmu.' },
 ] as const
 const activeSection = ref<Section>('profil')
+const reduceMotion = useReducedMotion()
 watch(() => route.hash, hash => {
   activeSection.value = sections.find(section => section.id === hash.slice(1))?.id ?? 'profil'
 }, { immediate: true })
@@ -56,20 +59,24 @@ const emit = defineEmits<{ 'edit-profile': []; 'draft-change': [dirty: boolean] 
 const { data, ready, error, refresh, save, backup, prepareRestore, resetFingerprint, replace } = useSettings()
 const draft = ref<AppSettings>(JSON.parse(JSON.stringify(data.value)))
 const initial = ref(JSON.stringify(draft.value))
-const dirty = computed(() => JSON.stringify(draft.value) !== initial.value)
-watch(dirty, value => emit('draft-change', value), { immediate: true })
 const changedSections = computed(() => {
   const baseline = JSON.parse(initial.value) as AppSettings
   return editableSections.filter(section => {
     if (section === 'dompet') return JSON.stringify([draft.value.openingBalances, draft.value.activeAccounts]) !== JSON.stringify([baseline.openingBalances, baseline.activeAccounts])
-    if (section === 'tampilan') return draft.value.theme !== baseline.theme
     return JSON.stringify(draft.value.reminders) !== JSON.stringify(baseline.reminders)
   })
 })
+const dirty = computed(() => changedSections.value.length > 0)
+watch(dirty, value => emit('draft-change', value), { immediate: true })
 const feedback = reactive<Record<Section, { notice: string; error: string }>>({
   profil: { notice: '', error: '' }, dompet: { notice: '', error: '' },
   tampilan: { notice: '', error: '' }, pengingat: { notice: '', error: '' }, data: { notice: '', error: '' },
 })
+function selectTheme(value: ThemePreference) {
+  feedback.tampilan.error = ''
+  try { setThemePreference(value) }
+  catch { feedback.tampilan.error = 'Tema belum tersimpan. Periksa penyimpanan browser.' }
+}
 const profileName = computed(() => {
   const name = user.value?.user_metadata?.username
   return typeof name === 'string' && name.trim() ? name.trim() : t('Profil kamu')
@@ -122,9 +129,9 @@ async function saveSettings() {
     ? activeSection.value : changed[0] ?? 'dompet'
   await selectSection(section)
   return run(section, async () => {
-    await save({ openingBalances: draft.value.openingBalances, activeAccounts: draft.value.activeAccounts, theme: draft.value.theme, reminders: draft.value.reminders }, draft.value.revision)
+    await save({ openingBalances: draft.value.openingBalances, activeAccounts: draft.value.activeAccounts, reminders: draft.value.reminders }, draft.value.revision)
     loadDraft()
-    const messages = { dompet: 'Saldo awal dan pilihan dompet berhasil diperbarui.', tampilan: 'Tema aplikasi berhasil diperbarui.', pengingat: 'Pengingat berhasil diperbarui.' }
+    const messages = { dompet: 'Saldo awal dan pilihan dompet berhasil diperbarui.', pengingat: 'Pengingat berhasil diperbarui.' }
     for (const id of changed) feedback[id] = { notice: messages[id], error: '' }
   })
 }
@@ -207,8 +214,15 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
           @click="selectSection(section.id)"
         >
           <span class="material-symbols-outlined" aria-hidden="true">{{ section.icon }}</span>
-          {{ t(section.label) }}
+          <span>{{ t(section.label) }}</span>
           <span v-if="changedSections.some(id => id === section.id)" class="draft-dot" :aria-label="t('Belum disimpan')"></span>
+          <motion.span
+            v-if="activeSection === section.id"
+            class="settings-tab-indicator"
+            aria-hidden="true"
+            :layout-id="reduceMotion ? undefined : 'settings-active-tab'"
+            :transition="{ duration: .22, ease: 'easeOut' }"
+          />
         </button>
       </div>
     </nav>
@@ -242,26 +256,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
           <button v-if="feedback.dompet.error || error" class="text-button" type="button" @click="reloadDraft">{{ t("Muat ulang isian") }}</button>
         </section>
 
-        <section v-show="activeSection === 'tampilan'" id="tampilan" class="settings-card" role="tabpanel" aria-labelledby="settings-tab-tampilan" tabindex="0">
-          <div class="section-heading"><span class="material-symbols-outlined" aria-hidden="true">palette</span><div><h3>{{ t("Tampilan") }}</h3><p>{{ t("Pilih suasana yang nyaman untuk mencatat.") }}</p></div></div>
-          <fieldset class="theme-choices">
-            <legend>{{ t("Tema aplikasi") }}</legend>
-            <label v-for="theme in themeOptions" :key="theme.value" class="theme-choice" :class="{ 'theme-choice--selected': draft.theme === theme.value }">
-              <input v-model="draft.theme" type="radio" name="theme" :value="theme.value" :aria-label="t(theme.label)">
-              <span class="theme-preview" :class="'theme-preview--' + theme.value" aria-hidden="true">
-                <span class="preview-sidebar"></span><span class="preview-content"><span class="preview-banner"></span><span class="preview-cards"><i></i><i></i></span></span>
-              </span>
-              <span class="theme-choice__name"><span class="material-symbols-outlined" aria-hidden="true">{{ theme.icon }}</span><strong>{{ t(theme.label) }}</strong><span v-if="draft.theme === theme.value" class="material-symbols-outlined theme-check" aria-hidden="true">check_circle</span></span>
-              <span class="theme-choice__description">{{ t(theme.description) }}</span>
-            </label>
-          </fieldset>
-          <p class="hint">{{ t("Tema diterapkan setelah perubahan disimpan. Mode Ikuti perangkat menyesuaikan perubahan tema perangkat secara otomatis.") }}</p>
-          <LanguageSelect />
-          <div class="preferences-facts"><span>{{ t("Mata uang") }} <strong>{{ t("Rupiah (IDR)") }}</strong></span></div>
-          <SettingsFeedback :notice="feedback.tampilan.notice" :error="feedback.tampilan.error || error" />
-          <button v-if="feedback.tampilan.error || error" class="text-button" type="button" @click="reloadDraft">{{ t("Muat ulang isian") }}</button>
-        </section>
-
         <section v-show="activeSection === 'pengingat'" id="pengingat" class="settings-card" role="tabpanel" aria-labelledby="settings-tab-pengingat" tabindex="0">
           <div class="section-heading"><span class="material-symbols-outlined" aria-hidden="true">notifications</span><div><h3>{{ t("Pengingat") }}</h3><p>{{ t("Atur kapan aplikasi mengingatkanmu.") }}</p></div></div>
           <div class="reminder-preferences">
@@ -279,6 +273,25 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
         </section>
       </fieldset>
     </form>
+
+    <section v-show="activeSection === 'tampilan'" id="tampilan" class="settings-card" role="tabpanel" aria-labelledby="settings-tab-tampilan" tabindex="0">
+      <div class="section-heading"><span class="material-symbols-outlined" aria-hidden="true">palette</span><div><h3>{{ t("Tampilan") }}</h3><p>{{ t("Pilih suasana yang nyaman untuk mencatat.") }}</p></div></div>
+      <fieldset class="theme-choices">
+        <legend>{{ t("Tema aplikasi") }}</legend>
+        <label v-for="theme in themeOptions" :key="theme.value" class="theme-choice" :class="{ 'theme-choice--selected': themePreference === theme.value }">
+          <input type="radio" name="theme" :value="theme.value" :checked="themePreference === theme.value" :aria-label="t(theme.label)" @change="selectTheme(theme.value)">
+          <span class="theme-preview" :class="'theme-preview--' + theme.value" aria-hidden="true">
+            <span class="preview-sidebar"></span><span class="preview-content"><span class="preview-banner"></span><span class="preview-cards"><i></i><i></i></span></span>
+          </span>
+          <span class="theme-choice__name"><span class="material-symbols-outlined" aria-hidden="true">{{ theme.icon }}</span><strong>{{ t(theme.label) }}</strong><span v-if="themePreference === theme.value" class="material-symbols-outlined theme-check" aria-hidden="true">check_circle</span></span>
+          <span class="theme-choice__description">{{ t(theme.description) }}</span>
+        </label>
+      </fieldset>
+      <p class="hint">{{ t("Tema langsung diterapkan dan disimpan di browser ini. Ikuti perangkat menyesuaikan tema secara otomatis.") }}</p>
+      <LanguageSelect />
+      <div class="preferences-facts"><span>{{ t("Mata uang") }} <strong>{{ t("Rupiah (IDR)") }}</strong></span></div>
+      <SettingsFeedback :error="feedback.tampilan.error" />
+    </section>
 
     <section v-show="activeSection === 'data'" id="data" role="tabpanel" aria-labelledby="settings-tab-data" tabindex="0">
       <article class="settings-card">
@@ -327,10 +340,23 @@ h4 { margin: 0 0 .35rem; font-size: .95rem; }
 .settings-heading > p:last-child, .hint, .section-heading p { color: var(--muted); font-size: .84rem; }
 .settings-navigation { max-width: 100%; overflow-x: auto; margin-bottom: 1.5rem; padding: .2rem; }
 .settings-page .settings-links { display: flex; flex-wrap: nowrap; gap: .2rem; width: max-content; min-width: min(100%, 25rem); box-sizing: border-box; margin: 0; padding: .25rem; border: 1px solid var(--line); border-radius: 1.75rem; background: var(--surface); }
-.settings-links button { display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: .4rem; min-height: 2.65rem; padding: .5rem 1.1rem; border: 0; border-radius: 1.5rem; color: var(--muted); background: transparent; font-size: .875rem; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+.settings-links button { position: relative; display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: .4rem; min-height: 2.65rem; padding: .5rem 1.1rem .65rem; border: 0; border-radius: 1.5rem; color: var(--muted); background: transparent; font-size: .875rem; font-weight: 700; line-height: 1.3; white-space: nowrap; }
 .settings-links .material-symbols-outlined { flex: none; font-size: 1.125rem; }
 .settings-links button:hover { color: var(--teal); background: var(--teal-soft); }
-.settings-links button[aria-selected="true"] { color: var(--teal-dark); background: var(--teal-pale); }
+.settings-links button[aria-selected="true"] {
+  color: var(--teal-dark);
+  background: var(--teal-pale);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 30%, transparent);
+}
+.settings-tab-indicator {
+  position: absolute;
+  inset-block-end: .2rem;
+  inset-inline: 22%;
+  height: .15rem;
+  border-radius: 999px;
+  background: var(--teal);
+  pointer-events: none;
+}
 .settings-links button:focus-visible { outline-offset: -2px; }
 .draft-dot { width: .35rem; height: .35rem; flex: none; border-radius: 50%; background: var(--teal); }
 .settings-page .settings-card { min-width: 0; padding: 1.5rem; margin-bottom: 1.25rem; border: 1px solid var(--line); border-radius: 1.15rem; background: var(--surface); }
@@ -444,6 +470,47 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .settings-save .actions { width: 100%; }
   .settings-save .actions button { flex: 1; }
   input, select { font-size: 1rem; }
+}
+@media (max-width: 640px) {
+  .settings-page {
+    --settings-copy-size: .75rem;
+    --settings-label-size: .8125rem;
+    --settings-subtitle-size: .875rem;
+  }
+  .settings-navigation { margin-bottom: 1rem; }
+  .settings-page .settings-links {
+    display: grid;
+    width: 100%;
+    min-width: 18.75rem;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: .125rem;
+    border-radius: .95rem;
+  }
+  .settings-links button {
+    flex-direction: column;
+    gap: .2rem;
+    min-height: 3rem;
+    padding: .3rem .15rem .5rem;
+    border-radius: .7rem;
+    font-size: var(--settings-copy-size);
+  }
+  .settings-links .material-symbols-outlined { font-size: 1rem; }
+  .settings-links .draft-dot { position: absolute; inset-block-start: .35rem; inset-inline-end: .4rem; }
+  .settings-page .section-heading { align-items: center; gap: .65rem; margin-bottom: 1rem; }
+  .section-heading h3, .settings-dialog h3 { font-size: 1rem; }
+  .settings-card h4, .settings-profile h4, .wallet-heading, .settings-save strong {
+    font-size: var(--settings-subtitle-size);
+  }
+  :is(.settings-heading > p:last-child, .settings-card .hint, .section-heading p, .settings-profile p,
+      .toggle-setting small, .theme-choice__description, .preferences-facts, .settings-save p, .settings-dialog p) {
+    font-size: var(--settings-copy-size);
+  }
+  .settings-card :deep(.rupiah-error) { font-size: var(--settings-copy-size); }
+  :is(.settings-card, .settings-save, .settings-dialog) :is(label, legend, .primary, .secondary, .danger, .text-button, .theme-choice__name) {
+    font-size: var(--settings-label-size);
+  }
+  .settings-card .text-button, .check.toggle-setting { min-height: 2.75rem; }
+  #profil input[readonly] { font-size: var(--settings-label-size); }
 }
 @media (forced-colors: active) {
   .check.toggle-setting input { appearance: auto; }

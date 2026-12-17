@@ -29,6 +29,7 @@
     "@supabase/supabase-js": "2.112.2",
     "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/ind": "1.0.0",
+    "motion-v": "2.14.1",
     "nuxt": "^4.5.2",
     "tesseract.js": "7.0.0",
     "vue": "^3.5.41",

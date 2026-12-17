@@ -2,6 +2,7 @@
 
 import { formatRupiah } from '~/utils/currency'
 import type { summarizeSavings } from '~/utils/savings'
+import NumberedPagination from './NumberedPagination.vue'
 const { t, locale } = useAppLanguage()
 
 
@@ -43,7 +44,7 @@ function toggle(id: string) {
 <template>
   <aside class="reminders savings-reminder-panel" aria-labelledby="savings-reminders-title">
     <h3 id="savings-reminders-title">{{ t("Waktunya menabung") }}</h3>
-    <p v-if="goals.length" class="reminders-intro">{{ t("Pilih tujuan yang ingin kamu isi bulan ini.") }}</p>
+    <p v-if="goals.length" class="reminders-intro reminders-intro--prompt">{{ t("Pilih tujuan yang ingin kamu isi bulan ini.") }}</p>
     <p v-else-if="enabled" class="reminders-intro">{{ t("Belum ada pengingat yang perlu ditindaklanjuti hari ini.") }}</p>
     <p v-else class="reminders-intro">{{ t("Pengingat menabung sedang nonaktif.") }} <NuxtLink to="/pengaturan#pengingat">{{ t("Buka pengaturan pengingat") }}</NuxtLink></p>
     <div v-if="goals.length" class="reminder-goals" role="group" :aria-label="t('Tujuan tabungan')">
@@ -77,11 +78,18 @@ function toggle(id: string) {
             <span>{{ t(unavailableReason(goal)) }}</span>
           </li>
         </ul>
-        <nav v-if="enabled && helpPageCount > 1" class="reminder-help-pagination" :aria-label="t('Halaman penjelasan target tabungan')">
-          <button type="button" :disabled="helpPage === 1" :aria-label="t('Halaman sebelumnya')" @click="helpPage--">{{ t('Sebelumnya') }}</button>
-          <span role="status" aria-current="page">{{ helpPage }} / {{ helpPageCount }}</span>
-          <button type="button" :disabled="helpPage === helpPageCount" :aria-label="t('Halaman berikutnya')" @click="helpPage++">{{ t('Berikutnya') }}</button>
-        </nav>
+        <NumberedPagination
+          v-if="enabled && unavailable.length"
+          class="history-pagination"
+          show-numbers-on-mobile
+          :page="helpPage"
+          :page-count="helpPageCount"
+          :page-size="helpPageSize"
+          :total="unavailable.length"
+          item-label=""
+          navigation-label="Halaman penjelasan target tabungan"
+          @change="helpPage = $event"
+        />
       </div>
     </details>
   </aside>
@@ -96,6 +104,10 @@ function toggle(id: string) {
   --option-line: #8058d6;
   --icon-fill: #e7dcfc;
   --subtle: #685884;
+  --panel-ink: var(--ink);
+  --panel-accent: var(--teal);
+  --action-fill: linear-gradient(110deg, #6541c7, #794ed4);
+  --action-ink: #fff;
   width: 100%;
   box-sizing: border-box;
   margin: 1.25rem 0;
@@ -103,37 +115,35 @@ function toggle(id: string) {
   border: 1px solid var(--panel-line);
   border-radius: 1.5rem;
   background: var(--panel);
-  color: var(--ink);
+  color: var(--panel-ink);
 }
-:global(html.theme-dark) .reminders {
+html.theme-dark .reminders.savings-reminder-panel {
   --panel: #1a1726;
   --panel-line: #38304e;
   --option: #1d192a;
   --selected-option: #231e33;
   --option-line: #9670ff;
   --icon-fill: #342951;
-  --subtle: #bfb1d4;
-  color: #fff;
+  --subtle: #d1c5e4;
+  --panel-ink: #f5efff;
+  --panel-accent: #d5bfff;
+  --action-fill: linear-gradient(110deg, #8966fc, #a48afa);
+  --action-ink: #1a122e;
 }
-h3 { margin: 0; font-size: 1.125rem; font-weight: 800; letter-spacing: -.02em; }
+h3 { margin: 0; font-size: 1rem; font-weight: 800; letter-spacing: -.02em; }
 .reminders-intro { margin: .25rem 0 .95rem; color: var(--subtle); font-size: .875rem; line-height: 1.45; }
-.reminders-intro a { color: var(--teal); font-weight: 750; }
+.reminders-intro--prompt { font-size: .8125rem; }
+.reminders-intro a { color: var(--panel-accent); font-weight: 750; }
 .reminder-help { --help-padding: 14px; margin-top: .9rem; padding: var(--help-padding); border: 1px solid var(--panel-line); border-radius: .75rem; background: var(--option); font-size: .82rem; line-height: 1.55; }
 .reminder-help summary { color: inherit; cursor: pointer; font-weight: 750; }
 .reminder-help summary:focus-visible { outline: 2px solid var(--option-line); outline-offset: .2rem; }
-.reminder-help summary .material-symbols-outlined { margin-inline: .25rem; color: var(--teal); vertical-align: -.18em; font-size: 1rem; }
+.reminder-help summary .material-symbols-outlined { margin-inline: .25rem; color: var(--panel-accent); vertical-align: -.18em; font-size: 1rem; }
 .reminder-help-content { display: flex; flex-direction: column; box-sizing: border-box; min-height: 16rem; }
 .reminder-help p { margin: .55rem 0 0; color: var(--subtle); }
 .reminder-help ul { display: grid; gap: .4rem; list-style: none; padding: var(--help-padding); margin: .65rem 0 0; }
 .reminder-help li { display: grid; gap: .1rem; padding: var(--help-padding); border: 1px solid var(--panel-line); border-radius: .5rem; overflow-wrap: anywhere; }
 .reminder-help li span { color: var(--subtle); }
-.reminder-help-pagination { display: grid; box-sizing: border-box; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .4rem; width: 100%; max-width: 24rem; margin: auto 0 0 auto; padding: var(--help-padding); }
-.reminder-help-pagination button { box-sizing: border-box; min-width: 0; min-height: 2.25rem; padding: var(--help-padding); border: 1px solid var(--panel-line); border-radius: .5rem; background: var(--option); color: inherit; font: inherit; font-size: .78rem; cursor: pointer; }
-.reminder-help-pagination button:hover:not(:disabled) { border-color: var(--option-line); background: var(--selected-option); }
-.reminder-help-pagination button:focus-visible { outline: 2px solid var(--option-line); outline-offset: 2px; }
-.reminder-help-pagination button:disabled { opacity: .5; cursor: default; }
-.reminder-help-pagination > span { padding: var(--help-padding); border: 1px solid var(--option-line); border-radius: .5rem; background: linear-gradient(110deg, #6541c7, #794ed4); color: #fff; font-size: .78rem; font-weight: 700; white-space: nowrap; }
-:global(html.theme-dark) .reminder-help-pagination > span { background: linear-gradient(110deg, #8966fc, #a48afa); color: #1a122e; }
+.reminder-help-content > .history-pagination { margin-top: auto; padding: var(--help-padding); }
 .reminder-goals { display: grid; gap: .65rem; }
 .reminder-goal {
   position: relative;
@@ -159,7 +169,7 @@ h3 { margin: 0; font-size: 1.125rem; font-weight: 800; letter-spacing: -.02em; }
   aspect-ratio: 1;
   place-items: center;
   border-radius: .75rem;
-  color: var(--teal);
+  color: var(--panel-accent);
   background: var(--icon-fill);
   font-size: 1.25rem;
 }
@@ -186,14 +196,13 @@ h3 { margin: 0; font-size: 1.125rem; font-weight: 800; letter-spacing: -.02em; }
   padding: .65rem 1rem;
   border: 0;
   border-radius: 1rem;
-  background: linear-gradient(110deg, #6541c7, #794ed4);
-  color: #fff;
+  background: var(--action-fill);
+  color: var(--action-ink);
   font: inherit;
-  font-size: .95rem;
+  font-size: .875rem;
   font-weight: 800;
   cursor: pointer;
 }
-:global(html.theme-dark) .reminder-action { background: linear-gradient(110deg, #8966fc, #a48afa); color: #1a122e; }
 .reminder-action:hover:not(:disabled) { filter: brightness(1.06); }
 .reminder-action:disabled { opacity: .5; cursor: not-allowed; }
 @media (max-width: 460px) {
@@ -201,6 +210,11 @@ h3 { margin: 0; font-size: 1.125rem; font-weight: 800; letter-spacing: -.02em; }
   .reminder-goal { gap: .6rem; padding-inline: .65rem; }
 }
 @media (max-width: 640px) {
-  .reminder-help-pagination button { min-height: 2.75rem; }
+  h3 { font-size: .875rem; }
+  .reminder-copy strong { font-size: .875rem; }
+  .reminders-intro, .reminder-copy small, .reminder-total span, .reminder-help { font-size: .75rem; }
+  .reminders-intro--prompt { font-size: .6875rem; }
+  .reminder-action { font-size: .8125rem; }
+  .reminder-total strong { font-size: 1.0625rem; }
 }
 </style>

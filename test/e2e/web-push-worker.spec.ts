@@ -4,9 +4,11 @@ import { expect, test } from '@playwright/test'
 // subscription or external push service is needed to check the owner handshake.
 
 test('language preference reaches a newly installed worker and stays separate from its owner', async ({ page }) => {
-  await page.goto('/login')
+  await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }))
+  await page.route('https://fonts.gstatic.com/**', route => route.abort())
+  await page.goto('/onboarding')
   await page.waitForFunction(() => (document.querySelector('#__nuxt') as any)?.__vue_app__?.$nuxt?.isHydrating === false)
-  await page.getByLabel('Bahasa', { exact: true }).selectOption('en')
+  await page.getByRole('radio', { name: 'English', exact: true }).check()
   await page.evaluate(async () => {
     const source = '/_nuxt/utils/webPush.ts'
     const { pushRegistration, setPushOwner } = await import(source)
@@ -26,8 +28,8 @@ test('language preference reaches a newly installed worker and stays separate fr
   expect(await preference('owner')).toBe('language-test-owner')
   await page.reload()
   await page.waitForFunction(() => (document.querySelector('#__nuxt') as any)?.__vue_app__?.$nuxt?.isHydrating === false)
-  await expect(page.getByLabel('Language', { exact: true })).toHaveValue('en')
-  await page.getByLabel('Language', { exact: true }).selectOption('id')
+  await expect(page.getByRole('radio', { name: 'English', exact: true })).toBeChecked()
+  await page.getByRole('radio', { name: 'Bahasa Indonesia', exact: true }).check()
   await expect.poll(() => preference('language')).toBe('id')
   expect(await preference('owner')).toBe('language-test-owner')
 })

@@ -175,6 +175,10 @@ export async function mockFinanceApi(page: Page, owner: string) {
   await page.route('https://fonts.gstatic.com/**', route => route.abort())
   await mockNotificationReads(page)
   const receipts = new Map<string, Buffer>()
+  await page.route('**/rest/v1/profiles?*', route => {
+    const id = new URL(route.request().url()).searchParams.get('id')
+    return route.fulfill({ json: id === 'eq.' + owner ? [wireFromLegacy({}, owner).profile] : [] })
+  })
   await page.route('**/rest/v1/rpc/get_finance_snapshot', route => withSnapshotLock(page, owner, async () => {
     try {
       const raw = await legacyRaw(page, owner)

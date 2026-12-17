@@ -33,7 +33,7 @@ async function login(page, account) {
   await page.waitForFunction(() => document.querySelector('#__nuxt')?.__vue_app__?.$nuxt?.isHydrating === false)
   await page.getByLabel('Alamat email').fill(account.email)
   await page.getByLabel('Kata sandi', { exact: true }).fill(account.password)
-  await page.getByRole('button', { name: 'Masuk ke Dompet Santai', exact: true }).click()
+  await page.getByRole('button', { name: 'Masuk', exact: true }).click()
   await expect(page.getByTestId('page-title')).toBeVisible({ timeout: 20000 })
   await page.addStyleTag({ content: '#nuxt-devtools-container { display:none !important }' })
 }

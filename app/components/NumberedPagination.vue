@@ -9,6 +9,7 @@ const props = withDefaults(defineProps<{
   total: number
   itemLabel?: string
   navigationLabel?: string
+  showNumbersOnMobile?: boolean
 }>(), { itemLabel: 'transaksi', navigationLabel: 'Halaman transaksi' })
 const emit = defineEmits<{ change: [page: number] }>()
 const format = computed(() => new Intl.NumberFormat(locale.value))
@@ -33,14 +34,15 @@ function goTo(page: number) {
 </script>
 
 <template>
-  <nav class="numbered-pagination" :aria-label="t(navigationLabel)">
+  <nav class="numbered-pagination" :class="{ 'numbered-pagination--all-sizes': showNumbersOnMobile }" :aria-label="t(navigationLabel)">
     <span class="page-range" role="status">
-      {{ format.format(first) }}–{{ format.format(last) }} {{ t("dari") }} {{ format.format(total) }} {{ t(itemLabel) }}
+      {{ format.format(first) }}–{{ format.format(last) }} {{ t("dari") }} {{ format.format(total) }}
+      <template v-if="itemLabel">{{ ' ' + t(itemLabel) }}</template>
     </span>
     <div class="page-controls">
       <button type="button" :aria-label="t('Halaman sebelumnya')" :aria-disabled="page === 1" @click="goTo(page - 1)">
-        <span class="chevron" aria-hidden="true">‹</span>
-        <span class="mobile-label">{{ t("Sebelumnya") }}</span>
+        <span class="chevron" aria-hidden="true">{{ showNumbersOnMobile ? '<' : '‹' }}</span>
+        <span v-if="!showNumbersOnMobile" class="mobile-label">{{ t("Sebelumnya") }}</span>
       </button>
       <div class="page-numbers">
         <template v-for="item in pageNumbers" :key="item">
@@ -54,10 +56,10 @@ function goTo(page: number) {
           <span v-else class="page-gap" aria-hidden="true">…</span>
         </template>
       </div>
-      <span class="mobile-label page-fraction" aria-current="page">{{ format.format(page) }} / {{ format.format(pageCount) }}</span>
+      <span v-if="!showNumbersOnMobile" class="mobile-label page-fraction" aria-current="page">{{ format.format(page) }} / {{ format.format(pageCount) }}</span>
       <button type="button" :aria-label="t('Halaman berikutnya')" :aria-disabled="page === pageCount" @click="goTo(page + 1)">
-        <span class="mobile-label">{{ t("Berikutnya") }}</span>
-        <span class="chevron" aria-hidden="true">›</span>
+        <span v-if="!showNumbersOnMobile" class="mobile-label">{{ t("Berikutnya") }}</span>
+        <span class="chevron" aria-hidden="true">{{ showNumbersOnMobile ? '>' : '›' }}</span>
       </button>
     </div>
   </nav>
@@ -75,12 +77,27 @@ function goTo(page: number) {
 .chevron { font-size: 1.25rem; line-height: 1; }
 .page-gap { padding: .15rem; color: var(--muted); }
 .mobile-label { display: none; }
+.numbered-pagination--all-sizes .page-controls { max-width: 100%; }
+.numbered-pagination--all-sizes .page-controls > button { flex: none; }
+.numbered-pagination--all-sizes .page-numbers { flex-wrap: wrap; justify-content: center; }
+@media (max-width: 64rem), (hover: none) and (pointer: coarse) {
+  .numbered-pagination--all-sizes .page-controls button {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    padding: .25rem .375rem;
+  }
+}
 @media (max-width: 640px) {
-  .numbered-pagination { flex-direction: column; align-items: stretch; text-align: center; }
-  .page-controls { display: grid; grid-template-columns: 1fr auto 1fr; gap: .4rem; }
-  .page-controls button { padding-inline: .35rem; }
-  .page-numbers, .chevron { display: none; }
-  .mobile-label { display: inline; }
-  .page-fraction { border-radius: .6rem; padding: .45rem .55rem; font-size: .78rem; font-weight: 800; white-space: nowrap; }
+  .numbered-pagination--all-sizes { justify-content: center; }
+  .numbered-pagination:not(.numbered-pagination--all-sizes) {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    .page-controls { display: grid; grid-template-columns: 1fr auto 1fr; gap: .4rem; }
+    .page-controls button { padding-inline: .35rem; }
+    .page-numbers, .chevron { display: none; }
+    .mobile-label { display: inline; }
+    .page-fraction { border-radius: .6rem; padding: .45rem .55rem; font-size: .78rem; font-weight: 800; white-space: nowrap; }
+  }
 }
 </style>

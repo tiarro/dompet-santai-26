@@ -1,15 +1,11 @@
 <script setup lang="ts">
-const { t, locale, categoryLabel } = useAppLanguage()
-
-import type { Database } from '#shared/types/database'
+const { t } = useAppLanguage()
 
 useHead(() => ({ title: t('Masuk dengan Google - Dompet Santai') }))
-const supabase = useSupabaseClient<Database>()
-const user = useSupabaseUser()
-const session = useSupabaseSession()
+const supabase = useSupabaseClient()
+const { destinationAfterSignIn } = useAccountOnboarding()
 const errorMessage = ref('')
 const processing = ref(false)
-const draft = useState('onboarding-step-one', () => ({ nickname: '', goal: '' }))
 
 async function completeSignIn() {
   if (processing.value) return
@@ -31,29 +27,7 @@ async function completeSignIn() {
     if (error || !data.session) {
       throw new Error('Sesi Google belum tersedia. Silakan mulai lagi dari halaman masuk.')
     }
-    const { data: verified, error: verificationError } = await supabase.auth.getClaims(data.session.access_token)
-    if (verificationError || !verified?.claims) {
-      throw new Error('Sesi login belum dapat diverifikasi. Periksa koneksi lalu coba lagi.')
-    }
-    session.value = data.session
-    user.value = verified.claims
-
-    // Read the existing profile for this verified identity. OAuth sign-in itself
-    // reuses the Supabase user; neither button creates or resets a profile here.
-    const { data: profile, error: profileError } = await supabase.from('profiles')
-      .select('username, onboarding_goal, onboarding_completed_at')
-      .eq('id', verified.claims.sub)
-      .maybeSingle()
-    if (profileError) {
-      throw new Error('Status akun belum bisa dimuat. Periksa koneksi lalu coba lagi.')
-    }
-    if (!profile?.onboarding_completed_at) {
-      draft.value = {
-        nickname: profile?.username || data.session.user.user_metadata?.full_name || '',
-        goal: profile?.onboarding_goal || '',
-      }
-    }
-    await navigateTo(profile?.onboarding_completed_at ? '/' : '/onboarding', { replace: true })
+    await navigateTo(await destinationAfterSignIn(data.session), { replace: true })
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Login Google belum berhasil. Silakan coba lagi.'
   } finally {

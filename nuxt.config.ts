@@ -37,10 +37,12 @@ export default defineNuxtConfig({
       start_url: '/',
       scope: '/',
       display: 'standalone',
-      background_color: '#fafbf8',
-      theme_color: '#0f766e',
+      background_color: '#18151f',
+      theme_color: '#533388',
       icons: [
-        { src: '/pwa.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
+        { src: '/brand/saldo-tumbuh-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/brand/saldo-tumbuh-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/brand/saldo-tumbuh-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
     },
     strategies: 'injectManifest',
@@ -55,7 +57,7 @@ export default defineNuxtConfig({
         url: '/offline.html',
         revision: createHash('sha256').update(readFileSync(new URL('./public/offline.html', import.meta.url))).digest('hex'),
       }],
-      globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
+      globPatterns: ['**/*.{js,css,ico,png,svg,woff2}', 'brand/*.webp'],
       // OCR is loaded on demand, rather than downloading every engine variant
       // during PWA installation. These files contain no account data.
       globIgnores: ['**/ocr/**', '**/receipt-ocr-worker.js'],

@@ -4,7 +4,7 @@ const { t } = useAppLanguage()
 
 const { theme, toggleTheme } = useTheme()
 const error = ref('')
-async function toggle() { try { await toggleTheme(); error.value = '' } catch { error.value = 'Tema belum tersimpan. Periksa penyimpanan browser.' } }
+function toggle() { try { toggleTheme(); error.value = '' } catch { error.value = 'Tema belum tersimpan. Periksa penyimpanan browser.' } }
 
 const label = computed(() => theme.value === 'dark' ? 'Gunakan mode terang' : 'Gunakan mode gelap')
 const icon = computed(() => theme.value === 'dark' ? 'light_mode' : 'dark_mode')

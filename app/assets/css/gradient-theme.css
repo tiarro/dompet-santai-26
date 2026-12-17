@@ -1,8 +1,12 @@
 /* Gradient theme inspired by design/visual-rancangan (01). The existing
    light/dark preference still controls surface brightness; this layer only
    changes the visual treatment and accent palette. */
+html.theme-dark {
+  --dark-page-glow: radial-gradient(ellipse at 75% 4%, #564675, transparent 64%);
+  --dark-page-gradient: linear-gradient(145deg, #2b233d, #3a2e50 54%, #4a3c65);
+}
+
 html:not(.theme-dark) .dashboard-page.dashboard-page.dashboard-page,
-html:not(.theme-dark) .login-page.login-page.login-page,
 html:not(.theme-dark) .onboarding-backdrop.onboarding-backdrop.onboarding-backdrop {
   --teal: #7044c8;
   --teal-dark: #5732a4;
@@ -11,6 +15,7 @@ html:not(.theme-dark) .onboarding-backdrop.onboarding-backdrop.onboarding-backdr
   --ink: #29243b;
   --muted: #706b82;
   --line: #e7e0f0;
+  --field-border: #c9b7ed;
   --canvas: #f8f6fc;
   --surface: #fff;
   --primary: #7044c8;
@@ -21,7 +26,6 @@ html:not(.theme-dark) .onboarding-backdrop.onboarding-backdrop.onboarding-backdr
 }
 
 html.theme-dark .dashboard-page.dashboard-page.dashboard-page,
-html.theme-dark .login-page.login-page.login-page,
 html.theme-dark .onboarding-backdrop.onboarding-backdrop.onboarding-backdrop {
   --teal: #b69afa;
   --teal-dark: #d0bdff;
@@ -30,6 +34,7 @@ html.theme-dark .onboarding-backdrop.onboarding-backdrop.onboarding-backdrop {
   --ink: #f1ecfa;
   --muted: #b8afc9;
   --line: #423a50;
+  --field-border: #615279;
   --canvas: #18151f;
   --surface: #221e2c;
   --primary: #9473e4;
@@ -46,9 +51,7 @@ html:not(.theme-dark) .dashboard-page {
 }
 
 html.theme-dark .dashboard-page {
-  background:
-    radial-gradient(ellipse at 88% 0%, rgb(103 70 164 / 13%), transparent 32rem),
-    var(--canvas);
+  background: var(--dark-page-glow), var(--dark-page-gradient);
 }
 
 /* A soft glass tint follows the existing sticky header and desktop sidebar. */
@@ -71,20 +74,21 @@ html:not(.theme-dark) .dashboard-page :is(.primary, .category-save, .save-button
   box-shadow: 0 7px 16px rgb(112 68 200 / 21%), inset 0 1px 0 rgb(255 255 255 / 34%);
 }
 
-html:not(.theme-dark) .dashboard-page .note-reminder-notice {
+html .dashboard-page .note-reminder-notice {
   --reminder-info-ink: #73548a;
   border-color: #dac2f7;
   color: #57328a;
-  background: linear-gradient(115deg, #f2e9ff, #fceafa);
+  background: #fff;
   box-shadow: 0 4px 14px rgb(112 68 200 / 9%);
 }
 
 html.theme-dark .dashboard-page .note-reminder-notice {
-  --reminder-info-ink: #c9b4dd;
   border-color: #6c4b92;
-  color: #f0ddff;
-  background: linear-gradient(115deg, #342344, #2b243f);
   box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+}
+
+html .dashboard-page .note-reminder-notice__balance .material-symbols-outlined {
+  color: inherit;
 }
 
 html:not(.theme-dark) .dashboard-page .note-reminder-notice__action {
@@ -189,18 +193,34 @@ html.theme-dark .dashboard-page .summary-card__mascot {
 }
 
 /* Cards use rounded, softly lit surfaces with readable borders. */
-html:not(.theme-dark) .dashboard-page.dashboard-page :is(.summary-card:not(.summary-card--primary), .budget-card, .widget-card, .weekly-summary, .settings-card, .settings-dialog, .savings-summary article, .goal-detail, .target-card, .savings-history, .history-summary article, .summary-metrics > div, .category-card, .history-row, .pending-notes-card) {
+html:not(.theme-dark) .dashboard-page.dashboard-page :is(.summary-card:not(.summary-card--primary), .budget-card, .widget-card, .weekly-summary, .settings-card, .settings-dialog, .savings-summary article, .goal-detail, .target-card, .history-summary article, .summary-metrics > div, .category-card, .pending-notes-card) {
   border-color: var(--line);
   border-radius: 1rem;
   background-color: rgb(255 255 255 / 94%);
   box-shadow: 0 8px 22px rgb(58 39 92 / 6%), inset 0 1px 0 rgb(255 255 255 / 88%);
 }
 
-html.theme-dark .dashboard-page.dashboard-page :is(.summary-card:not(.summary-card--primary), .budget-card, .widget-card, .weekly-summary, .settings-card, .settings-dialog, .savings-summary article, .goal-detail, .target-card, .savings-history, .history-summary article, .summary-metrics > div, .category-card, .history-row, .pending-notes-card) {
+html.theme-dark .dashboard-page.dashboard-page :is(.summary-card:not(.summary-card--primary), .budget-card, .widget-card, .weekly-summary, .settings-card, .settings-dialog, .savings-summary article, .goal-detail, .target-card, .history-summary article, .summary-metrics > div, .category-card, .pending-notes-card) {
   border-color: var(--line);
   border-radius: 1rem;
   background-color: rgb(34 30 44 / 95%);
   box-shadow: 0 8px 22px rgb(0 0 0 / 18%), inset 0 1px 0 rgb(255 255 255 / 4%);
+}
+
+.dashboard-page {
+  --finance-summary-gradient: linear-gradient(125deg, #e8ddfa, #f8ddec);
+}
+
+html.theme-dark .dashboard-page {
+  --finance-summary-gradient: linear-gradient(125deg, #34244f, #542d51);
+}
+
+.dashboard-page :is(.summary-grid > .summary-card--neutral, .history-summary > article, .summary-metrics > div, .savings-summary > article) {
+  background-image: var(--finance-summary-gradient);
+}
+
+html:not(.theme-dark) .dashboard-page .summary-grid > .summary-card--neutral {
+  --muted: #61586e;
 }
 
 html:not(.theme-dark) .dashboard-page.dashboard-page :is(.desktop-sidebar__item--active, .bottom-nav__item--active, .target-filters button[aria-pressed="true"]) {
@@ -213,6 +233,26 @@ html.theme-dark .dashboard-page.dashboard-page :is(.desktop-sidebar__item--activ
   background: linear-gradient(110deg, #382c51, #45345f);
 }
 
+@media (hover: hover) {
+  html:not(.theme-dark) .dashboard-page {
+    --history-hover-ink: #4f3484;
+    --history-hover-fill: #e6dbf8;
+  }
+  html.theme-dark .dashboard-page {
+    --history-hover-ink: #eee5ff;
+    --history-hover-fill: #4a3a6a;
+  }
+  html .dashboard-page :is(.desktop-sidebar__nav button.desktop-sidebar__item, .bottom-nav button.bottom-nav__item).history-nav-item:hover:not(:disabled),
+  html .dashboard-page :is(.history-page .history-transactions, .savings-history) button.history-row:hover {
+    color: var(--history-hover-ink);
+    background: var(--history-hover-fill);
+  }
+  html .dashboard-page .bottom-nav button.history-nav-item:hover .material-symbols-outlined {
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
 html:not(.theme-dark) .dashboard-page.dashboard-page :is(.home-heading, .history-heading, .page-heading) .eyebrow {
   color: #7044c8;
 }
@@ -221,56 +261,26 @@ html.theme-dark .dashboard-page.dashboard-page :is(.home-heading, .history-headi
   color: #c2a9ff;
 }
 
-html:not(.theme-dark) .dashboard-page.dashboard-page :is(.profile-email, .saved-note__icon, .goal-icon, .category-icon, .section-heading > .material-symbols-outlined, .heading-icon, .budget-icon, .bill-icon) {
+html:not(.theme-dark) .dashboard-page.dashboard-page :is(.profile-email, .goal-icon, .category-icon, .section-heading > .material-symbols-outlined, .heading-icon, .budget-icon, .bill-icon) {
   color: #7044c8;
   background: linear-gradient(145deg, #fff, #eee7ff);
 }
 
-html.theme-dark .dashboard-page.dashboard-page :is(.profile-email, .saved-note__icon, .goal-icon, .category-icon, .section-heading > .material-symbols-outlined, .heading-icon, .budget-icon, .bill-icon) {
+html.theme-dark .dashboard-page.dashboard-page :is(.profile-email, .goal-icon, .category-icon, .section-heading > .material-symbols-outlined, .heading-icon, .budget-icon, .bill-icon) {
   color: #c6afff;
   background: linear-gradient(145deg, #3b304f, #30283e);
 }
 
 html:not(.theme-dark) .dashboard-page.dashboard-page :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), textarea, select, .detail-control, .amount-entry) {
-  border-color: #c9b7ed;
+  border-color: var(--field-border);
   border-radius: .75rem;
   background-color: #fff;
 }
 
 html.theme-dark .dashboard-page.dashboard-page :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), textarea, select, .detail-control, .amount-entry) {
-  border-color: #615279;
+  border-color: var(--field-border);
   border-radius: .75rem;
   background-color: #211d2a;
-}
-
-/* Reuse the same gradient language on sign-in and first-run screens. */
-html:not(.theme-dark) .login-page.login-page.login-page,
-html:not(.theme-dark) .login-page.login-page .login-panel { background: #f8f6fc; }
-html.theme-dark .login-page.login-page.login-page,
-html.theme-dark .login-page.login-page .login-panel { background: #18151f; }
-html.theme-dark .login-page { --auth-field-label: #e8def8; }
-
-html:not(.theme-dark) .login-page.login-page .login-visual::before {
-  background:
-    radial-gradient(circle at 74% 20%, rgb(221 196 255 / 44%), transparent 31%),
-    radial-gradient(circle at 20% 92%, rgb(255 255 255 / 16%), transparent 28%),
-    linear-gradient(145deg, #4e2a98 0%, #7044c8 53%, #8052c5 100%);
-}
-
-html.theme-dark .login-page.login-page .login-visual::before {
-  background:
-    radial-gradient(circle at 74% 20%, rgb(221 196 255 / 34%), transparent 31%),
-    linear-gradient(145deg, #291b42 0%, #493176 58%, #62499a 100%);
-}
-
-html:not(.theme-dark) .login-page .submit-button {
-  background: linear-gradient(110deg, #7044c8, #8050cb 58%, #8655cf);
-  box-shadow: 0 8px 18px rgb(112 68 200 / 23%), inset 0 1px 0 rgb(255 255 255 / 32%);
-}
-
-html.theme-dark .login-page .submit-button {
-  background: linear-gradient(110deg, #7655c7, #8060cd 58%, #8868d0);
-  box-shadow: 0 8px 18px rgb(0 0 0 / 24%), inset 0 1px 0 rgb(255 255 255 / 25%);
 }
 
 html:not(.theme-dark) .onboarding-backdrop .continue-button {
@@ -320,10 +330,7 @@ html.theme-dark .dashboard-page :is(.base-modal, .note-dialog, .receipt-viewer, 
     background: linear-gradient(145deg, #4c3a64, #3b2e50);
   }
   html:not(.theme-dark) .dashboard-page :is(.primary, .category-save, .save-button, .save-note, .desktop-add-note, .add-note):hover:not(:disabled) {
-    border-color: #7449bf;
-    background: linear-gradient(110deg, #6038b3, #7449bf 58%, #7d4cc1);
     box-shadow: 0 9px 20px rgb(112 68 200 / 28%), inset 0 1px 0 rgb(255 255 255 / 35%);
-    color: #fff;
     transform: translateY(-1px);
   }
   html.theme-dark .dashboard-page :is(.primary, .category-save, .save-button, .save-note, .desktop-add-note, .add-note):hover:not(:disabled) {
@@ -333,13 +340,31 @@ html.theme-dark .dashboard-page :is(.base-modal, .note-dialog, .receipt-viewer, 
     color: #fff;
   }
   html:not(.theme-dark) .dashboard-page .note-reminder-notice__action:hover {
-    background: linear-gradient(110deg, #6038b3, #7449bf 58%, #7d4cc1);
     box-shadow: 0 8px 17px rgb(112 68 200 / 27%);
     transform: translateY(-1px);
   }
   html.theme-dark .dashboard-page .note-reminder-notice__action:hover {
     background: linear-gradient(110deg, #6746b5, #7958c8 58%, #8763d1);
     box-shadow: 0 8px 17px rgb(0 0 0 / 28%);
+  }
+}
+
+/* A lighter purple keeps black text readable on hovered actions in light mode. */
+html:not(.theme-dark) :is(
+  .dashboard-page :is(.primary, .category-save, .save-button, .save-note, .desktop-add-note, .add-note, .capture-photo, .note-reminder-notice__action, .reminder-action, .focus-outline),
+  .dashboard-page .page-controls button[aria-current="page"],
+  .onboarding-backdrop .continue-button
+) {
+  color: #fff;
+
+  & :is(.material-symbols-outlined, svg) { color: inherit; }
+
+  @media (hover: hover) {
+    &:hover:not(:disabled, [aria-disabled="true"]) {
+      border-color: #976ed7;
+      background: linear-gradient(110deg, #b89bf0, #cdb7f8);
+      color: #000;
+    }
   }
 }
 

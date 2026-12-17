@@ -3,6 +3,54 @@ import { mockFinanceApi } from './cloud-fixture'
 
 test.use({ viewport: { width: 390, height: 844 } })
 
+test('guest theme selection applies on login and registration and survives reload', async ({ page }) => {
+  await page.goto('/login')
+  await page.waitForFunction(() => (document.querySelector('#__nuxt') as any)?.__vue_app__?.$nuxt?.isHydrating === false)
+  const panel = page.locator('.login-panel')
+  const theme = page.locator('html')
+  const lightMode = page.getByRole('button', { name: 'Gunakan mode terang', exact: true })
+  const darkMode = page.getByRole('button', { name: 'Gunakan mode gelap', exact: true })
+  const email = page.getByLabel('Alamat email', { exact: true })
+
+  await expect(panel).toHaveCSS('background-color', 'rgb(51, 38, 81)')
+  await expect(page.getByRole('heading', { name: 'Dompet Santai' })).toHaveCSS('font-family', /^Georgia,/)
+  await expect(panel.getByText('Kelola keuangan dengan tenang, mulai dari sini.', { exact: true })).toBeVisible()
+  await expect(panel.locator('.brand-mark')).toHaveJSProperty('naturalWidth', 192)
+  await email.fill('login@example.com')
+  await lightMode.press('Space')
+  await expect(theme).not.toHaveClass(/theme-dark/)
+  await expect(panel).toHaveCSS('background-color', 'rgb(80, 69, 132)')
+  await expect(email).toHaveValue('login@example.com')
+  await expect(email).toHaveCSS('color', 'rgb(0, 0, 0)')
+  const submit = page.locator('.submit-button')
+  await expect(submit).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(submit.locator('.material-symbols-outlined')).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await submit.hover()
+  await expect(submit).toHaveCSS('color', 'rgb(0, 0, 0)')
+  await expect(submit.locator('.material-symbols-outlined')).toHaveCSS('color', 'rgb(0, 0, 0)')
+
+  await page.getByRole('link', { name: 'Daftar sekarang', exact: true }).click()
+  await expect(page).toHaveURL(/\/register$/)
+  await expect(darkMode).toBeVisible()
+  await page.reload()
+  await expect(panel).toHaveCSS('background-color', 'rgb(80, 69, 132)')
+  await page.mouse.move(0, 0)
+  await expect(submit).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await submit.hover()
+  await expect(submit.locator('.material-symbols-outlined')).toHaveCSS('color', 'rgb(0, 0, 0)')
+  await page.getByRole('textbox', { name: 'Username (nama panggilan santai)', exact: true }).fill('Rani')
+  await darkMode.click()
+  await expect(theme).toHaveClass(/theme-dark/)
+  await expect(panel).toHaveCSS('background-color', 'rgb(51, 38, 81)')
+  await expect(page.getByRole('textbox', { name: 'Username (nama panggilan santai)', exact: true })).toHaveValue('Rani')
+
+  await page.getByRole('link', { name: 'Masuk sekarang', exact: true }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  await page.reload()
+  await expect(lightMode).toBeVisible()
+  await expect(panel).toHaveCSS('background-color', 'rgb(51, 38, 81)')
+})
+
 for (const outcome of ['success', 'invalid-password', 'verification-failed'] as const) {
   test(`mobile login with delayed session verification: ${outcome}`, async ({ page }) => {
     // HTTP LAN origins cannot use WebCrypto for local JWT verification.
@@ -37,23 +85,42 @@ for (const outcome of ['success', 'invalid-password', 'verification-failed'] as 
     await page.goto('/login')
     await page.waitForFunction(() => (document.querySelector('#__nuxt') as any)?.__vue_app__?.$nuxt?.isHydrating === false)
     expect(await page.evaluate(() => 'subtle' in crypto)).toBe(false)
+    let darkLoginBackground = ''
+    if (outcome === 'success') {
+      await expect(page.locator('html')).toHaveClass(/theme-dark/)
+      darkLoginBackground = await page.locator('.login-page').evaluate(element => getComputedStyle(element).backgroundImage)
+      await page.evaluate(owner => localStorage.setItem('dompet-santai-settings-v1:' + owner, JSON.stringify({ theme: 'dark' })), id)
+      await page.getByRole('button', { name: 'Gunakan mode terang', exact: true }).click()
+      await expect(page.locator('html')).not.toHaveClass(/theme-dark/)
+    }
     await page.getByLabel('Alamat email').fill(user.email)
     await page.getByLabel('Kata sandi', { exact: true }).fill('test-password-123')
-    await page.getByRole('button', { name: 'Masuk ke Dompet Santai', exact: true }).click()
+    await page.getByRole('button', { name: 'Masuk', exact: true }).click()
 
     if (outcome === 'success') {
       await expect(page.getByTestId('page-title')).toHaveText('Dompet Santai')
       await expect(page).toHaveURL(/\/$/)
       expect(verificationCalls).toBeGreaterThan(0)
+      await expect(page.getByRole('button', { name: 'Gunakan mode gelap', exact: true })).toBeVisible()
+      await expect(page.locator('html')).not.toHaveClass(/theme-dark/)
       // The established session also supports navigation to another protected page.
       await page.addStyleTag({ content: '#nuxt-devtools-container { display:none !important }' })
       await page.getByRole('button', { name: 'Anggaran', exact: true }).click()
       await expect(page).toHaveURL(/\/anggaran$/)
       await expect(page.locator('.summary-metrics')).toBeVisible()
+      await expect(page.locator('html')).not.toHaveClass(/theme-dark/)
+
+      await page.getByRole('button', { name: 'Gunakan mode gelap', exact: true }).filter({ visible: true }).press('Space')
+      await expect(page.locator('html')).toHaveClass(/theme-dark/)
+      const [glow, , gradient] = darkLoginBackground.split(/, (?=(?:repeating-)?linear-gradient\()/)
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 844 })
+        await expect(page.locator('.dashboard-page')).toHaveCSS('background-image', `${glow}, ${gradient}`)
+      }
     } else {
       await expect(page.getByRole('alert')).toContainText(outcome === 'invalid-password' ? 'Invalid login credentials' : 'Sesi login belum dapat diverifikasi')
       await expect(page).toHaveURL(/\/login$/)
-      await expect(page.getByRole('button', { name: 'Masuk ke Dompet Santai', exact: true })).toBeEnabled()
+      await expect(page.getByRole('button', { name: 'Masuk', exact: true })).toBeEnabled()
       await expect(page.getByTestId('page-title')).toHaveCount(0)
     }
   })

@@ -21,7 +21,6 @@ p { max-width: 24rem; margin: 0; color: var(--ink); font-size: .82rem; font-weig
 .empty-description { max-width: 28rem; font-size: .75rem; line-height: 1.6; overflow-wrap: anywhere; }
 .home-empty-state .home-empty-action { display: inline-flex; box-sizing: border-box; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; max-width: 100%; padding: .65rem 1rem; border: 1px solid var(--teal); border-radius: .75rem; color: #fff; font: inherit; font-size: .8125rem; font-weight: 800; line-height: 1.4; text-decoration: none; text-align: center; cursor: pointer; }
 .home-empty-action > .material-symbols-outlined { flex: none; font-size: 1.125rem; }
-.home-empty-state .home-empty-action.primary:is(:hover, :focus-visible):not(:disabled):not([aria-disabled="true"]) { color: #fff; }
 .home-empty-action:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
 .home-empty-action:disabled { opacity: .5; cursor: default; }
 </style>

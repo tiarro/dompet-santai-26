@@ -78,7 +78,7 @@ const pieDescription = computed(() => t('Pemasukan {income}, {incomePercent} per
 .chart-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .chart-heading h2 { margin: 0; font-size: 1rem; }
 .chart-heading p { margin: .35rem 0 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
-.chart-link { flex: none; color: var(--teal); font-size: .78rem; font-weight: 700; }
+.chart-link { flex: none; }
 .pie-chart-layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: clamp(.75rem, 2vw, 1.75rem); max-width: 42rem; min-height: 15rem; margin: 1.25rem auto .25rem; padding: .5rem 1rem 1rem; }
 .pie-chart { --income-share: 50%; --income-color: #8170db; --expense-color: #ef8a72; --income-depth: #5743ac; --expense-depth: #bf5f4d; position: relative; isolation: isolate; width: min(100%, 14rem); aspect-ratio: 1; margin: 0 auto .65rem; }
 .pie-chart__depth, .pie-chart__face { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from -90deg, var(--income-depth) 0 var(--income-share), var(--expense-depth) var(--income-share) 100%); }
