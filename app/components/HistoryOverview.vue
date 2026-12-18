@@ -514,7 +514,7 @@ function historyDateLabel(date: string) { return sourceHistoryDateLabel(date, lo
       <header class="list-heading">
         <h3 id="history-transactions-title">
           <span class="material-symbols-outlined" aria-hidden="true">list_alt</span>
-          {{ t("Daftar transaksi") }}
+          {{ t("Daftar Transaksi") }}
         </h3>
         <HistoryReloadButton />
       </header>
@@ -623,10 +623,10 @@ function historyDateLabel(date: string) { return sourceHistoryDateLabel(date, lo
           <p v-if="deleteError" class="error" role="alert">{{ t(deleteError) }}</p>
           <div v-if="confirmDelete" class="detail-actions">
             <button class="secondary detail-cancel-delete" type="button" :disabled="busy" @click="cancelDelete">{{ t("Batal hapus") }}</button>
-            <button class="danger-button" type="button" aria-describedby="history-delete-confirmation" :disabled="busy || stale || !ready" @click="deleteNote">{{ busy ? t('Menghapus...') : t('Ya, Hapus Catatan') }}</button>
+            <button class="note-delete-button note-delete-confirm" type="button" aria-describedby="history-delete-confirmation" :disabled="busy || stale || !ready" @click="deleteNote">{{ busy ? t('Menghapus...') : t('Ya, Hapus Catatan') }}</button>
           </div>
           <div v-else class="detail-actions">
-            <button class="secondary danger-text detail-delete" type="button" :disabled="stale || !ready" @click="showDeleteConfirmation">{{ t("Hapus Catatan") }}</button>
+            <button class="note-delete-button detail-delete" type="button" :disabled="stale || !ready" @click="showDeleteConfirmation">{{ t("Hapus Catatan") }}</button>
             <button class="primary" type="button" :disabled="stale || !ready" @click="emit('edit', detail)">{{ t("Ubah Catatan") }}</button>
           </div>
         </footer>
@@ -684,7 +684,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .history-filter-card .history-amount-filter :deep(.rupiah-entry input) { border: 0; background: transparent; }
 .history-filter-error { grid-column: 1 / -1; color: var(--danger); font-size: .8rem; line-height: 1.45; overflow-wrap: anywhere; }
 .history-amount-range > .history-filter-error, .history-filter-card > .history-filter-error { margin-top: .55rem; }
-.primary, .secondary, .danger-button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; padding: .65rem 1rem; border-radius: .65rem; font-size: .8rem; font-weight: 800; }
+.primary, .secondary, .note-delete-button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; padding: .65rem 1rem; border-radius: .65rem; font-size: .8rem; font-weight: 800; }
 .primary { color: white; background: #006a61; border: 1px solid #006a61; }
 .secondary { color: var(--ink); background: var(--surface); border: 1px solid var(--line); }
 .filter-toggle { display: none; border-color: var(--field-border, var(--line)); color: var(--teal-dark); background: var(--teal-soft); }
@@ -719,7 +719,7 @@ html.theme-dark .history-summary article:first-child .summary-icon { color: #c7a
 .history-summary small { grid-column: 1 / -1; color: var(--muted); margin-top: .3rem; font-size: .65rem; }
 .summary-caption { margin-top: .7rem; color: var(--muted); font-size: .7rem; line-height: 1.6; }
 .income { color: var(--teal); }
-.negative, .error, .danger-text { color: var(--danger); }
+.negative, .error { color: var(--danger); }
 .error { margin: 1rem 0; font-size: .8rem; line-height: 1.6; }
 .success { margin-top: 1rem; color: var(--teal); font-size: .8rem; }
 .receipt-arrow { font-size: 1.5rem; line-height: 1; }
@@ -730,7 +730,6 @@ html.theme-dark .history-summary article:first-child .summary-icon { color: #c7a
 .detail-footer { flex: none; padding: .625rem var(--card-padding); border-top: 1px solid var(--line); background: var(--surface); }
 .detail-footer :is(.success, .error) { margin: 0 0 .5rem; overflow-wrap: anywhere; }
 .detail-footer .detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin: 0; }
-.danger-button { color: white; background: #ba1a1a; border: 1px solid #ba1a1a; }
 .delete-confirmation { padding: .75rem; border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line)); border-radius: .8rem; background: color-mix(in srgb, var(--danger) 8%, var(--surface)); }
 .delete-confirmation h3 { font-size: .9rem; }
 .delete-confirmation p { margin-top: .6rem; color: var(--muted); font-size: .78rem; line-height: 1.6; overflow-wrap: anywhere; }

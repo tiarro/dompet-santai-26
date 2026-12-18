@@ -6,6 +6,13 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   runtimeConfig: {
+    assistant: {
+      modelUrl: '',
+      modelKey: '',
+      model: '',
+      telegramBot: '',
+      telegramGatewayKey: ''
+    },
     profileStorage: {
       url: process.env.NUXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '',
       secretKey: process.env.SUPABASE_SECRET_KEY || ''

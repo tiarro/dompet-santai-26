@@ -760,7 +760,7 @@ test('savings target tabs and history paginate independently and reset filtered 
   const filterLabel = historyCard.locator('.history-goal-filter-label > span').first()
   await expect(filterLabel).toHaveText(longTargetName)
   await expect(filterLabel).toHaveCSS('text-overflow', 'ellipsis')
-  const historyHeading = historyCard.getByRole('heading', { name: 'Riwayat tabungan' })
+  const historyHeading = historyCard.getByRole('heading', { name: 'Riwayat Tabungan', exact: true })
   const reload = historyCard.getByRole('button', { name: 'Muat ulang riwayat' })
   for (const width of [320, 390, 640]) {
     await page.setViewportSize({ width, height: 844 })

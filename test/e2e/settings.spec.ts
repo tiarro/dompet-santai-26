@@ -626,8 +626,19 @@ test('offline transactions keep forms open when IndexedDB fails and allow deleti
   await dialog.getByRole('button', { name: 'Simpan ke Antrean' }).click()
   await expect(dialog).not.toBeVisible()
   const queue = page.getByRole('region', { name: /Catatan belum tersinkron/ })
-  await queue.getByRole('button', { name: 'Hapus', exact: true }).click()
-  await queue.getByRole('button', { name: 'Ya, hapus catatan tertunda' }).click()
+  const deletePending = queue.getByRole('button', { name: 'Hapus', exact: true })
+  const repairPending = queue.getByRole('button', { name: 'Perbaiki', exact: true })
+  const removeColor = await deletePending.evaluate(button => getComputedStyle(button).color)
+  const repairStyle = await repairPending.evaluate(button => {
+    const style = getComputedStyle(button)
+    return { background: style.backgroundColor, border: style.borderTopColor }
+  })
+  await expect(deletePending).not.toHaveCSS('background-color', repairStyle.background)
+  await expect(deletePending).not.toHaveCSS('border-top-color', repairStyle.border)
+  await deletePending.click()
+  const confirmPending = queue.getByRole('button', { name: 'Ya, hapus catatan tertunda' })
+  await expect(confirmPending).toHaveCSS('background-color', removeColor)
+  await confirmPending.click()
   await expect(queue).not.toBeVisible()
   await context.setOffline(false)
   await expect(page.locator('.saved-note').filter({ hasText: 'Jangan hilang' })).toHaveCount(0)
@@ -1422,18 +1433,27 @@ test('settings edits name bio and gender from the avatar on mobile and desktop',
   const home = page.locator('.desktop-sidebar').getByRole('button', { name: 'Beranda', exact: true })
   const homeRow = (await home.boundingBox())!
   const homePadding = await home.evaluate(button => getComputedStyle(button).padding)
+  const homeInlinePadding = await home.evaluate(button => getComputedStyle(button).paddingInline)
+  const profileHeader = page.locator('.desktop-sidebar__brand')
   for (const theme of ['gelap', 'terang']) {
     await logout.hover()
     const logoutHover = await logout.evaluate(button => getComputedStyle(button).backgroundColor)
     expect(logoutHover).not.toBe('rgba(0, 0, 0, 0)')
     await desktopProfile.hover()
     await expect(desktopProfile).toHaveCSS('background-color', logoutHover)
+    const [headerBox, profileBox, avatarBox] = await Promise.all([
+      profileHeader.boundingBox(), desktopProfile.boundingBox(), desktopProfile.locator('img').boundingBox(),
+    ])
+    expect(profileBox!.height).toBeLessThan(headerBox!.height)
+    expect(avatarBox!.y - profileBox!.y).toBeCloseTo(12, 0)
+    expect(profileBox!.y + profileBox!.height - avatarBox!.y - avatarBox!.height).toBeCloseTo(12, 0)
     for (const button of [desktopProfile, logout]) {
       const row = (await button.boundingBox())!
       expect(row.x).toBe(homeRow.x)
       expect(row.width).toBe(homeRow.width)
-      await expect(button).toHaveCSS('padding', homePadding)
     }
+    await expect(desktopProfile).toHaveCSS('padding-inline', homeInlinePadding)
+    await expect(logout).toHaveCSS('padding', homePadding)
     await page.getByRole('button', { name: 'Gunakan mode ' + theme, exact: true }).click()
     if (theme === 'gelap') await expect(greeting).not.toHaveCSS('background-image', lightGreeting)
   }

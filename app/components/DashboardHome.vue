@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DashboardEmptyState from './DashboardEmptyState.vue'
+import AssistantDialog from './AssistantDialog.vue'
 
 import ProfileDialog from '~/components/ProfileDialog.vue';
 import ProfileAvatar from '~/components/ProfileAvatar.vue';
@@ -37,6 +38,7 @@ function openBudgetExpense(category: string, month: string) {
   noteDialog.value?.open({ category, date: month === today.value.slice(0, 7) ? today.value : month + '-01' });
 }
 function navigateMenu(label: string) {
+  if (label === 'Asisten') assistantDialog.value?.open();
   if (label === 'Beranda') navigateTo('/');
   if (label === 'Anggaran') navigateTo('/anggaran');
   if (label === 'Riwayat') navigateTo('/riwayat');
@@ -61,6 +63,7 @@ watch(() => [ready.value, noteDialog.value, reminderRoute.query.pengingat] as co
   await navigateTo({ path: reminderRoute.path, query }, { replace: true });
 }, { flush: 'post' });
 const user = useSupabaseUser();
+const assistantDialog = ref<InstanceType<typeof AssistantDialog> | null>(null);
 const profileName = computed(() => {
   const name = user.value?.user_metadata?.username;
   return (typeof name === 'string' ? name.trim() : '') || user.value?.email || '';
@@ -209,21 +212,15 @@ onBeforeUnmount(() => {
 
 
 
-const navigation = [
-  { label: "Beranda", icon: "home", active: true },
+const navigation = computed(() => [
+  { label: "Beranda", icon: "home" },
   { label: "Riwayat", icon: "history" },
   { label: "Anggaran", icon: "account_balance_wallet" },
   { label: "Tabungan", icon: "savings" },
+  { label: "Asisten", icon: "✦", dialog: true },
   { label: "Pengaturan", icon: "settings" },
-];
-
-const desktopNavigation = [
-  { label: "Beranda", icon: "home", active: true },
-  { label: "Riwayat", icon: "history" },
-  { label: "Anggaran", icon: "account_balance_wallet" },
-  { label: "Tabungan", icon: "savings" },
-  { label: "Pengaturan", icon: "settings" },
-];
+].filter(item => !item.dialog || user.value?.sub));
+const mobileNavigation = computed(() => navigation.value.filter(item => !item.dialog));
 </script>
 
 <template>
@@ -259,14 +256,15 @@ const desktopNavigation = [
       </div>
       <nav class="desktop-sidebar__nav">
         <button
-          v-for="item in desktopNavigation"
+          v-for="item in navigation"
           :key="item.label"
           type="button"
           :class="{ 'desktop-sidebar__item--active': menuActive(item.label), 'history-nav-item': item.label === 'Riwayat' }"
           class="desktop-sidebar__item"
+          :aria-haspopup="item.dialog ? 'dialog' : undefined"
           :aria-current="menuActive(item.label) ? 'page' : undefined" @click="navigateMenu(item.label)"
         >
-          <span class="material-symbols-outlined" aria-hidden="true">{{ item.icon }}</span>
+          <span :class="item.dialog ? 'assistant-nav-icon' : 'material-symbols-outlined'" aria-hidden="true">{{ item.icon }}</span>
           <span>{{ t(item.label) }}</span>
         </button>
       </nav>
@@ -531,6 +529,7 @@ const desktopNavigation = [
         </template>
       </HistoryOverview>
     </main>
+    <AssistantDialog v-if="user?.sub" ref="assistantDialog" :key="user.sub" />
     <NotificationPanel ref="notificationPanel" :items="notifications" :read="readNotifications" :owner="notificationOwner" :loading="notificationLoading" :warning="notificationWarning" :storage-warning="notificationStorageWarning" @select="selectNotification" @mark-all="markNotifications(notifications)" @settings="navigateTo('/pengaturan#pengingat')" @refresh="refreshNotifications" />
     <ProfileDialog ref="profileDialog" :image="profileImage" :save-photo="savePhoto" />
     <ReceiptViewer ref="receiptViewer" />
@@ -545,13 +544,23 @@ const desktopNavigation = [
       <p v-if="undoError" class="notes-error" role="alert">{{ t(undoError) }}</p>
     </div>
 
-    <button v-if="!settingsPage || !settingsDirty" class="add-note" type="button" :aria-label="t('Tambah Catatan')" @click="noteDialog?.open()">
-      <span class="material-symbols-outlined">add</span
-      ><span>{{ t("Tambah Catatan") }}</span>
-    </button>
+    <div v-if="!settingsPage || !settingsDirty" class="mobile-quick-actions">
+      <div v-if="user?.sub" class="mobile-quick-action">
+        <button class="mobile-quick-action-button" type="button" :aria-label="t('Asisten')" aria-haspopup="dialog" @click="navigateMenu('Asisten')">
+          <span aria-hidden="true">✦</span>
+        </button>
+        <span class="mobile-quick-action-tooltip" role="tooltip">{{ t('Asisten') }}</span>
+      </div>
+      <div class="mobile-quick-action">
+        <button class="mobile-quick-action-button add-note" type="button" :aria-label="t('Tambah Catatan')" aria-haspopup="dialog" @click="noteDialog?.open()">
+          <span aria-hidden="true">+</span>
+        </button>
+        <span class="mobile-quick-action-tooltip" role="tooltip">{{ t('Tambah Catatan') }}</span>
+      </div>
+    </div>
     <nav class="bottom-nav" :aria-label="t('Navigasi utama')">
       <button
-        v-for="item in navigation"
+        v-for="item in mobileNavigation"
         :key="item.label"
         type="button"
         :class="{ 'bottom-nav__item--active': menuActive(item.label), 'history-nav-item': item.label === 'Riwayat' }"
@@ -606,7 +615,7 @@ html.theme-dark .view-receipt { color: var(--teal); }
 .note-toast .dismiss-toast { display: grid; place-items: center; color: var(--muted); }
 .dismiss-toast .material-symbols-outlined { font-size: 1.1rem; }
 .note-toast button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-@media (max-width: 1023px) { .note-toast { bottom: calc(10.5rem + var(--bottom-nav-safe-padding)); left: 50%; } }
+@media (width < 64rem) { .note-toast { bottom: calc(13.15rem + var(--bottom-nav-safe-padding)); left: 50%; } }
 @media (max-width: 480px) {
   .note-toast { padding: .5rem .65rem; }
   .note-toast__row { gap: .4rem; font-size: .72rem; }
@@ -704,6 +713,7 @@ html.theme-dark .view-receipt { color: var(--teal); }
 .icon-button:hover {
   background: #edf1ed;
 }
+.assistant-nav-icon { width: 1.2rem; flex: none; font-size: 1.2rem; line-height: 1; text-align: center; }
 .header-icon-actions {
   display: flex;
   flex-shrink: 0;
@@ -1057,32 +1067,53 @@ html.theme-dark .view-receipt { color: var(--teal); }
 .savings-card__copy {
   text-align: center;
 }
-.add-note {
+.mobile-quick-actions {
   position: fixed;
-  right: 1.25rem;
+  inset-inline-end: 1.25rem;
   bottom: calc(6.65rem + var(--bottom-nav-safe-padding));
   z-index: 30;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.8rem 1rem;
-  border: 0;
-  border-radius: 999px;
-  color: #fff;
-  background: var(--teal);
-  box-shadow: 0 0.35rem 1.2rem rgb(0 0 0 / 16%);
+  display: grid;
+  justify-items: end;
+  gap: .5rem;
+}
+.mobile-quick-action { position: relative; }
+.mobile-quick-action-button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--field-border, var(--line));
+  border-radius: 50%;
+  color: var(--teal-dark);
+  background: var(--teal-soft);
+  box-shadow: 0 .35rem 1.2rem rgb(0 0 0 / 16%);
   font: inherit;
-  font-size: 0.73rem;
+  font-size: 1.25rem;
   font-weight: 800;
+  line-height: 1;
   cursor: pointer;
 }
-.add-note:hover {
-  background: var(--teal-dark);
-  transform: translateY(-2px);
+.mobile-quick-action-button:hover { border-color: var(--teal); }
+.mobile-quick-action-button:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+.mobile-quick-action-tooltip {
+  position: absolute;
+  inset-inline-end: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: .3rem .55rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  color: var(--ink);
+  background: var(--surface);
+  font-size: .75rem;
+  font-weight: 800;
+  white-space: nowrap;
+  visibility: hidden;
 }
-.add-note .material-symbols-outlined {
-  font-size: 1.15rem;
-}
+.mobile-quick-action:hover .mobile-quick-action-tooltip,
+.mobile-quick-action-button:focus-visible + .mobile-quick-action-tooltip { visibility: visible; }
+.add-note { color: #fff; background: var(--teal); }
 .bottom-nav {
   position: fixed;
   inset-inline: clamp(.75rem, 4vw, 1.25rem);
@@ -1200,10 +1231,6 @@ html.theme-dark .dashboard-page {
 .theme-dark .icon-button {
   color: #d8e0dc;
 }
-.theme-dark .add-note {
-  color: #211832;
-  background: #74d9cb;
-}
 @media (min-width: 48rem) {
   .content-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1241,7 +1268,7 @@ html.theme-dark .dashboard-page {
   }
   .desktop-sidebar__brand {
     display: flex;
-    align-items: stretch;
+    align-items: center;
   }
   .desktop-sidebar__profile {
     grid-template-columns: auto minmax(0, 1fr);
@@ -1343,12 +1370,9 @@ html.theme-dark .dashboard-page {
     top: 2rem;
   }
   .topbar,
-  .bottom-nav {
+  .bottom-nav,
+  .mobile-quick-actions {
     display: none;
-  }
-  .add-note {
-    right: 3rem;
-    bottom: 2rem;
   }
 }
 @media (min-width: 64rem) {
@@ -1518,9 +1542,6 @@ html.theme-dark .dashboard-page {
   }
   .side-widgets {
     gap: 1.5rem;
-  }
-  .add-note {
-    display: none;
   }
 }
 @media (min-width: 64rem) {

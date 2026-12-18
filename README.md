@@ -216,7 +216,7 @@ Padding luar konten Beranda mengikuti aturan bersama yang juga digunakan Riwayat
 
 Pada desktop, logo **Dompet Santai** berada di samping nama aplikasi dan sapaan. Di bawah nama aplikasi, kapsul sapaan seperti **Selamat sore Ella, kamu masih aman hari ini.** memiliki margin atas **0,5 rem (8 px pada font dasar 16 px)** dan gradasi ungu yang mengikuti tema terang atau gelap. Ikonnya mengikuti waktu setempat, dan nama panggilan dicetak tebal dengan warna ungu. Bagian atas sidebar menampilkan avatar, nama panggilan, dan label **Lihat profil**. Klik area tersebut untuk membuka dialog profil. Jika nama panggilan kosong atau tidak valid, sidebar dan sapaan memakai email akun. Nama atau email yang terlalu panjang untuk sidebar ditampilkan dengan elipsis. Sidebar dan sapaan diperbarui setelah perubahan nama berhasil disimpan.
 
-Tombol **Lihat profil** dan **Keluar akun** memakai area hover selebar sidebar seperti **Beranda**, dengan padding vertikal **1 rem** dan horizontal **2 rem** saat biasa maupun saat disorot. Kedua tombol memakai warna hover yang sama pada tema terang dan gelap.
+Tombol **Lihat profil** dan **Keluar akun** memakai area hover selebar sidebar seperti **Beranda**, dengan padding horizontal **2 rem**. Tombol profil berada di tengah tinggi header sidebar dan memakai padding vertikal **0,75 rem (12 px)**. Tombol **Keluar akun** memakai padding vertikal **1 rem (16 px)**. Padding tetap sama saat disorot, dan kedua tombol memakai warna hover yang sama pada tema terang dan gelap.
 
 Salam waktu di bawah sapaan mengikuti jam lokal perangkat: pagi pukul 05.00–10.59, siang 11.00–14.59, sore 15.00–18.59, dan malam pada jam lainnya. Waktu diperiksa ulang berkala dan saat jendela aplikasi kembali aktif.
 
@@ -295,6 +295,8 @@ Pada formulir **Tambah Catatan** dan **Ubah Catatan**, kolom **Bayar dari** atau
 
 Foto struk bersifat opsional (satu foto per catatan). Pilih berkas atau gunakan tombol Ambil foto; kamera langsung dibuka di dalam browser, dengan kamera belakang diprioritaskan pada HP. Pengguna mengizinkan akses kamera lalu menekan Jepret foto. Kamera dimatikan setelah foto diambil, panel ditutup, atau halaman disembunyikan. Akses kamera memerlukan HTTPS (atau localhost pada komputer yang sama); HTTP melalui alamat IP lokal di HP tidak dapat memakai kamera browser. JPG, PNG, dan WebP maksimal 10 MB diterima, diperkecil hingga sisi terpanjang 2400 piksel dan dikompresi sebagai JPEG sebelum disimpan bersama catatan. Pratinjau muncul otomatis, dapat diperbesar, diganti, atau dihapus sebelum menyimpan. Catatan yang memiliki foto menyediakan tombol Lihat struk. Foto dikompresi sebagai JPEG lalu disimpan di bucket Supabase Storage receipts yang privat dengan path berawalan ID akun. Jika unggahan gagal, isian tetap tersedia untuk dicoba ulang. Pembacaan nominal struk dijelaskan pada bagian OCR berikut.
 
+Normalisasi foto struk berjalan di browser melalui `app/utils/prepareReceipt.ts` sebelum foto diunggah. Validasi format lampiran yang dikirim tetap digunakan oleh aplikasi dan server.
+
 ## OCR struk di browser/perangkat
 
 Setelah foto baru dipilih atau diambil, aplikasi membaca tulisan menggunakan Tesseract.js 7 di Web Worker. Panel **Baca nominal dari struk** menampilkan progres dan saran total. Tekan **Gunakan nominal** untuk mengisi nominal transaksi; hasil tidak otomatis menimpa isian manual atau menyimpan transaksi. Nominal tetap bisa dikoreksi, dan validasi saldo/anggaran mengikuti alur catatan biasa. Saat mengedit catatan dengan struk lama, pembacaan dimulai hanya setelah menekan **Baca nominal**.
@@ -346,13 +348,13 @@ Bagian **Anggaran per kategori** menampilkan hingga 9 kategori per halaman. Pagi
 
 Pada layar hingga **640px**, nama pada kartu **Anggaran per kategori** berukuran **15px** dan nominal terpakai **17px**. Batas, sisa anggaran, dan dompet default berukuran **12px**, sedangkan label status **11px**. Deskripsi dan peringatan halaman berukuran **12px**, judul bagian **14px**, serta nama dan nominal pada daftar pengeluaran di detail **13px**. Tanggal dan dompet di daftar pengeluaran berukuran **11px**. Nominal kartu ringkasan berukuran **20px**. Ukuran tersebut berlaku pada font dasar 16px.
 
-Judul daftar pengeluaran pada detail Anggaran memuat nama kategori serta bulan dan tahun, misalnya **Pengeluaran pada Kategori Makan & Minum Desember 2026**. Daftar memuat maksimal 9 transaksi per halaman. Ringkasan pagination menampilkan rentang dan total, misalnya **1–9 dari 10**. Pagination muncul jika ada transaksi dan kembali ke halaman pertama saat kategori atau bulan berubah. Total pengeluaran kategori tetap mencakup transaksi dari semua halaman.
+Ringkasan detail Anggaran menampilkan nama kategori. Judul daftar pengeluaran juga mencantumkan bulan dan tahun yang dipilih dari halaman **Semua anggaran**, misalnya **Pengeluaran Transportasi untuk Desember 2026**. Daftar memuat maksimal 9 transaksi per halaman. Ringkasan pagination menampilkan rentang dan total, misalnya **1–9 dari 10**. Pagination muncul jika ada transaksi dan kembali ke halaman pertama saat kategori atau bulan berubah. Total pengeluaran kategori tetap mencakup transaksi dari semua halaman.
 
 Kartu daftar pengeluaran memakai gaya yang sama dengan **Riwayat Tabungan**, dengan ikon pada judul, pemisah tanggal ungu, serta nominal yang tampil di bawah keterangan pada ponsel. Foto struk dapat dibuka dari baris pengeluaran terkait. Saat kosong, ikon struk dan pesan tampil di tengah kartu.
 
 Kartu daftar pengeluaran memiliki tinggi minimum 25 rem dan bertambah tinggi sesuai isi halaman. Pagination tetap berada di bagian paling bawah kartu, termasuk ketika halaman hanya memuat sedikit transaksi. Daftar transaksi tetap dimulai dari atas, dengan jarak yang cukup sebelum kontrol pagination.
 
-Ringkasan menghitung kategori yang memiliki anggaran; pengeluaran tanpa anggaran ditampilkan terpisah. Pengeluaran mengikuti tanggal catatan, dari semua dompet, tanpa pemasukan. Status aman di bawah 75%, mendekati batas mulai 75%, batas tercapai pada 100%, dan terlewati di atas 100%. Melewati anggaran memberi peringatan pada form catatan, tetapi tidak memblokir transaksi selama saldo dompet cukup. Urungkan catatan memperbarui anggaran kembali. Batas anggaran tidak memindahkan uang atau mengurangi saldo maupun dana tabungan di Beranda.
+Ringkasan menghitung kategori yang memiliki anggaran. Kartu **Pengeluaran tanpa anggaran** memakai tampilan daftar pengeluaran dengan total di judul, ikon dan nominal per kategori, serta tombol **Atur Anggaran** di tiap baris. Pada ponsel, nominal tampil di bawah nama kategori. Pengeluaran mengikuti tanggal catatan, dari semua dompet, tanpa pemasukan. Status aman di bawah 75%, mendekati batas mulai 75%, batas tercapai pada 100%, dan terlewati di atas 100%. Melewati anggaran memberi peringatan pada form catatan, tetapi tidak memblokir transaksi selama saldo dompet cukup. Urungkan catatan memperbarui anggaran kembali. Batas anggaran tidak memindahkan uang atau mengurangi saldo maupun dana tabungan di Beranda.
 
 Batas anggaran tersimpan di Supabase bersama data akun dan dimuat ulang saat aplikasi bernavigasi atau kembali fokus. Tema terang/gelap dan navigasi desktop/HP mengikuti tampilan aplikasi.
 
@@ -421,7 +423,7 @@ Saat bagian penjelasan dibuka, area isinya memiliki tinggi minimum **16rem** dan
 
 Tab **Aktif**, **Tercapai**, dan **Arsip** menampilkan jumlah hasil masing-masing. Tab Aktif mencakup seluruh target yang belum diarsipkan. Kartu target menampilkan ikon, status, progres, sisa dana, serta tenggat dan estimasi bulanan jika tersedia.
 
-Area hasil setiap tab target dan kartu **Riwayat tabungan** memiliki tinggi minimum 18 rem. Saat kosong, pesan berada di tengah area isi. Saat terisi, konten dimulai dari atas dan area bertambah tinggi sesuai isi.
+Area hasil setiap tab target dan kartu **Riwayat Tabungan** memiliki tinggi minimum 18 rem. Saat kosong, pesan berada di tengah area isi. Saat terisi, konten dimulai dari atas dan area bertambah tinggi sesuai isi.
 
 Pada layar hingga **640px**, kartu target di tab **Aktif**, **Tercapai**, dan **Arsip** mengikuti ukuran teks **Anggaran per kategori**. Nama target berukuran **15px**, nominal terkumpul **17px**, keterangan target, progres, sisa dana, tenggat, dan estimasi **12px**, serta label status **11px** pada font dasar 16px. Nominal terkumpul dan batas target tampil sebaris saat ruang mencukupi.
 
@@ -429,7 +431,7 @@ Pada layar hingga **640px**, judul kondisi kosong di ketiga tab berukuran **14px
 
 Setiap tab menampilkan maksimal 9 target per halaman. Pagination target memakai nomor halaman, tombol **<** dan **>**, serta ringkasan seperti **1–9 dari 12 target** di semua ukuran layar. Kontrol tampil selama tab berisi target, termasuk saat hanya ada satu halaman. Pergantian tab mengembalikan daftar target ke halaman pertama. Ringkasan menghitung seluruh data.
 
-**Riwayat tabungan** mengikuti tampilan **Daftar Transaksi**, termasuk ukuran huruf, hover, pemisah tanggal ungu, tombol muat ulang saat online, dan area gulir setinggi maksimal 65% dari tinggi layar atau 42 rem. Setoran dan penarikan terbaru tampil paling atas. Pilih baris untuk melihat jenis transfer, target, dompet, tanggal, keterangan, dan saldo target segera setelah transfer tersebut. Pada ponsel, nominal dan saldo tampil di bawah keterangan. Tombol panah atas atau bawah, Home, dan End berpindah antarbaris dalam halaman aktif.
+**Riwayat Tabungan** mengikuti tampilan **Daftar Transaksi**, termasuk kapitalisasi judul, ukuran huruf, hover, pemisah tanggal ungu, tombol muat ulang saat online, dan area gulir setinggi maksimal 65% dari tinggi layar atau 42 rem. Setoran dan penarikan terbaru tampil paling atas. Pilih baris untuk melihat jenis transfer, target, dompet, tanggal, keterangan, dan saldo target segera setelah transfer tersebut. Pada ponsel, nominal dan saldo tampil di bawah keterangan. Tombol panah atas atau bawah, Home, dan End berpindah antarbaris dalam halaman aktif.
 
 Pada layar hingga **640 px**, judul **Riwayat Tabungan**, filter target, dan ikon muat ulang berjajar satu baris. Filter menampilkan target aktif dan menyingkat nama panjang dengan elipsis. Nama lengkap tersedia saat membuka pilihan, dengan **Semua target** di urutan pertama. Filter dan tombol muat ulang memiliki tinggi area sentuh minimal **44 px** pada font dasar 16 px. Pada layar hingga **420 px**, ikon dekoratif di samping judul disembunyikan.
 
@@ -457,7 +459,56 @@ Target dan transfer tabungan tersimpan di Supabase bersama transaksi dan dompet.
 
 Saldo awal dompet mengikuti Pengaturan dan bawaan tiap dompet adalah nol. Uang Aman Dipakai kini mengurangi dana tabungan aktual, termasuk target arsip dan saldo Tabungan lama; belum memperhitungkan tagihan. Riwayat transfer ada di menu Tabungan, sedangkan Riwayat transaksi tetap khusus pemasukan/pengeluaran. Tes fitur: test/unit/savings.test.ts dan test/e2e/savings.spec.ts.
 
+## Asisten Dompet Santai
+
+Pada layar hingga 640 px, teks ketikan dan placeholder pada kolom **Pertanyaanmu** berukuran 13 px dengan ukuran font dasar 16 px. Tombol **Tanya** menampilkan ikon kirim di samping teks.
+
+Setelah masuk, pilih **Asisten** di sidebar kiri desktop, di antara **Tabungan** dan **Pengaturan**. Pada ponsel dan tablet, ikon bintang mengambang tepat di atas ikon plus **Tambah Catatan**. Keduanya berupa tombol bundar 44 × 44 px pada font dasar 16 px. Tooltip **Asisten** dan **Tambah Catatan** muncul saat ikon masing-masing ditunjuk atau mendapat fokus keyboard. Ikon tambah memakai gradasi ungu. Kedua tombol mengambang disembunyikan selama ada perubahan Pengaturan yang belum disimpan agar tombol simpan mudah dijangkau. Pilih contoh atau ketik pertanyaan sendiri. Jawaban menampilkan periode, angka, hingga lima data pendukung, serta tautan ke bagian aplikasi yang relevan. Saat tidak ada data, Asisten menampilkan kondisi kosong. Pertanyaan dan jawaban bertahan selama panel masih berada pada halaman yang sama dan direset ketika akun berganti. Fitur memerlukan internet untuk membaca data Supabase.
+
+| Yang tersedia | Contoh pertanyaan |
+| --- | --- |
+| Ringkasan pemasukan atau pengeluaran, termasuk per kategori | Berapa pengeluaran makan bulan ini? |
+| Perbandingan periode | Bandingkan pengeluaran bulan ini dan bulan lalu. |
+| Transaksi terbesar | Apa 3 transaksi terbesar bulan ini? |
+| Pencarian transaksi | Kemarin bayar apa Rp85.000 dari E-Wallet? |
+| Saldo dompet | Berapa saldo Tunai dan E-Wallet? |
+| Kondisi anggaran | Berapa sisa anggaran makan bulan ini? |
+| Tagihan yang belum lunas dan terlambat | Tagihan apa yang jatuh tempo minggu ini? |
+| Progres, sisa, dan tenggat target tabungan | Berapa lagi agar Dana Darurat tercapai? |
+
+Perbandingan bulan berjalan memakai tanggal yang sepadan pada bulan sebelumnya. Perbandingan mingguan memakai jumlah hari berjalan yang sama. Pengguna dapat memasukkan dua rentang eksplisit dengan format `YYYY-MM-DD`. Saldo dompet memperhitungkan transfer tabungan. Ringkasan pemasukan dan pengeluaran hanya menghitung transaksi. Asisten bersifat baca-saja, dan pencatatan dilakukan melalui formulir aplikasi.
+
+### Backend dan model
+
+`POST /api/assistant/ask` menerima `question`, `language`, `timezone`, dan `action` opsional. Aplikasi mengirim sesi pengguna sebagai bearer token. Server memverifikasinya dan membaca tabel keuangan dengan RLS serta filter pemilik. Semua nominal dihitung oleh aplikasi. Sistem memakai pola kata kunci saat model belum dikonfigurasi atau tidak memberi hasil yang valid. Pertanyaan di luar pola yang tersedia menampilkan contoh.
+
+Untuk memahami lebih banyak variasi pertanyaan, isi `NUXT_ASSISTANT_MODEL_URL` dengan URL HTTPS lengkap endpoint Chat Completions berformat kompatibel, serta `NUXT_ASSISTANT_MODEL` dan `NUXT_ASSISTANT_MODEL_KEY` jika penyedia memerlukan kunci. Server mengirim teks pertanyaan untuk mengenali jenis analisis dan periodenya. Hasil kueri, foto struk, ID akun, dan token sesi tidak dikirim ke penyedia model. Teks yang diketik pengguna dapat memuat informasi pribadi. Respons model divalidasi sebelum dipakai, dan endpoint model ditunggu hingga 5,5 detik. Hosting statis memerlukan backend Nuxt yang berjalan untuk fitur ini.
+
+### Bot Telegram yang sudah ada
+
+Panel **Telegram** langsung terbuka setiap kali modal Asisten dibuka. Tombol **Telegram** menampilkan ikon pesawat kertas dan panah untuk membuka atau melipat panel. Panel menampilkan ikon tautan di samping ajakan **Hubungkan akunmu**. Saat menunggu konfirmasi, ikon perisai menandai pesan verifikasi dan ikon wajah tersenyum menandai nama dan ID akun. Setelah pengaitan dikonfirmasi, ikon centang tampil di samping status **Akun Telegram terhubung**.
+
+**Hermes di komputer yang sama.** Salin folder [`integrations/hermes/dompet-santai`](integrations/hermes/dompet-santai) ke folder `plugins` pada profil Hermes yang menjalankan bot. Buat `connection.env` di dalam folder plugin dengan `DOMPET_SANTAI_API_URL=http://localhost:3000` dan `DOMPET_SANTAI_ENV_FILE` yang berisi path absolut `.env` Dompet Santai. Jalankan `hermes plugins enable dompet-santai`, lalu `hermes gateway restart`. File Dompet Santai menyediakan username bot dan kunci gateway. Token Telegram diatur di profil Hermes. Plugin menangani tautan pengaitan dan pertanyaan keuangan pada chat pribadi bot yang sesuai. Pesan biasa diproses Hermes seperti biasa. Gunakan `/dompet` di depan pertanyaan untuk mengarahkannya secara eksplisit ke Asisten Dompet Santai. Aturan izin pengguna Telegram dari Hermes tetap berlaku.
+
+1. Terapkan migrasi `20261218080656_assistant_telegram_accounts.sql` pada proyek Supabase yang dipakai backend. Isi `NUXT_ASSISTANT_TELEGRAM_BOT` dengan username bot tanpa `@`, `NUXT_ASSISTANT_TELEGRAM_GATEWAY_KEY` dengan kunci bersama minimal 32 karakter, dan sediakan `SUPABASE_SECRET_KEY` di backend (`NUXT_PROFILE_STORAGE_SECRET_KEY` untuk override runtime Nuxt). Kunci database hanya disimpan di backend Dompet Santai. Kunci gateway disimpan di backend dan runtime bot.
+2. Di runtime bot yang sudah menerima pesan Telegram, teruskan `/start ds_...` dari chat pribadi sebagai JSON `{ "action": "claim", "chatType": "private", "telegramUserId": "123", "username": "contoh", "parameter": "ds_..." }` ke `POST /api/assistant/telegram/bot`. Ambil ID, username, dan tipe chat dari update Telegram yang terverifikasi. Gunakan header `Authorization: Bearer <kunci-gateway>` pada permintaan server-ke-server. Jika hasilnya `awaiting_confirmation`, arahkan pengguna kembali ke panel **Asisten > Telegram** untuk memeriksa akun dan menekan **Konfirmasi sambungan**. Kode hanya berlaku sekali selama lima menit.
+3. Untuk pertanyaan, teruskan `{ "action": "ask", "chatType": "private", "telegramUserId": "123", "question": "Berapa pengeluaran bulan ini?" }` dengan header yang sama. `topic` opsional menerima `summary`, `compare`, `largest`, `search`, `wallets`, `budget`, `bills`, atau `savings`. Saat respons berhasil, kirim `reply` langsung sebagai teks biasa melalui Telegram. `reply` memuat hasil dari Supabase, termasuk judul, periode, nominal, dan rincian yang tersedia. Field `title`, `detail`, `metrics`, dan `items` juga tersedia untuk format khusus. Tambahkan domain aplikasi pada `source.path` untuk tautan kembali. ID Telegram ditentukan handler bot, dan parameter agent hanya mengatur pertanyaannya. Keterangan bebas transaksi disembunyikan dari jawaban Telegram.
+4. Untuk berhenti, buka **Asisten > Telegram > Putuskan sambungan**. Setelah sambungan dicabut, permintaan baru dari akun Telegram itu ditolak. Gateway menolak chat grup dan akun yang belum dikonfirmasi.
+
+### Status implementasi
+
+| Tahap | Status |
+| --- | --- |
+| Delapan kegunaan baca-saja dan panel web | Tersedia di kode dan tercakup tes jawaban serta tes browser. |
+| Pengaitan akun, konfirmasi, dan putus koneksi Telegram | UI dan gateway tersedia di kode. Migrasi diverifikasi dengan PGlite. |
+| Penyedia model eksternal | Jalur konfigurasi tersedia. Tes memakai respons tiruan. |
+| Aktivasi bot yang sudah ada di hosting | Memerlukan konfigurasi runtime bot dan penerapan migrasi pada Supabase tujuan. Uji dua akun demo dan balasan nyata dilakukan setelah aktivasi. |
+
+Verifikasi lokal dapat dijalankan dengan `npm run test:unit -- test/unit/assistant.test.ts`, `node test/sql/assistant-telegram.cjs`, dan `npm run test:e2e -- test/e2e/assistant.spec.ts --workers=1`. SQL diuji pada PostgreSQL lokal melalui PGlite. Tes browser memakai API tiruan.
+
 ## Riwayat
+
+Tombol **Hapus Catatan** di detail transaksi dan tombol **Hapus** pada catatan yang belum tersinkron memakai garis tepi merah dan latar merah lembut. Tombol konfirmasi memakai latar merah yang lebih tegas. Warnanya mengikuti tema terang dan gelap.
 
 Saat disorot kursor, tombol navigasi **Riwayat** dan baris **Daftar Transaksi** memakai warna yang sama. Temanya lavender pada mode terang dan ungu lembut pada mode gelap.
 
@@ -499,7 +550,7 @@ Di **Daftar Transaksi** dan **Riwayat Tabungan**, tombol **Muat ulang riwayat** 
 
 Area isi **Daftar Transaksi** dan **Riwayat Tabungan** juga menampilkan spinner saat pemuatan awal dan saat data dimuat ulang. Daftar dan kontrol halaman tampil setelah pemuatan selesai. Pesan kosong hanya muncul jika hasil pemuatan memang kosong.
 
-Kartu **Catatan Terbaru**, **Daftar Transaksi**, **Riwayat Tabungan**, dan daftar **Pengeluaran pada Kategori** di detail Anggaran memakai padding bagian atas dan bawah sebesar **0,5 rem** per sisi (**8 px** pada font dasar 16 px) di semua ukuran layar.
+Kartu **Catatan Terbaru**, **Daftar Transaksi**, **Riwayat Tabungan**, dan daftar pengeluaran di detail Anggaran memakai padding bagian atas dan bawah sebesar **0,5 rem** per sisi (**8 px** pada font dasar 16 px) di semua ukuran layar.
 
 Data Riwayat berasal dari Supabase sehingga dapat dilihat lintas perangkat setelah login. Data tetap dimuat melalui snapshot penuh. Tes unit memeriksa perhitungan saldo dan pencarian. Tes browser Riwayat memakai 5.000 catatan, termasuk pencarian, gulir hingga transaksi terlama, dan pembatasan permintaan snapshot. Tes browser memakai API Auth dan database tiruan.
 
