@@ -67,6 +67,31 @@ html.theme-dark .dashboard-page.dashboard-page :is(.topbar, .desktop-header, .de
   backdrop-filter: blur(16px);
 }
 
+.dashboard-page .note-delete-button {
+  border: 1px solid color-mix(in srgb, var(--danger) 62%, var(--line));
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  color: var(--danger);
+  cursor: pointer;
+}
+
+.dashboard-page .note-delete-button:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 20%, var(--surface));
+}
+
+.dashboard-page .note-delete-button.note-delete-confirm {
+  border-color: color-mix(in srgb, var(--danger) 80%, var(--ink));
+  background: var(--danger);
+  color: var(--surface);
+}
+
+.dashboard-page .note-delete-confirm:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 88%, var(--ink));
+}
+
+.dashboard-page .note-delete-button:focus-visible { outline: 2px solid var(--danger); outline-offset: 2px; }
+.dashboard-page .note-delete-button:disabled { opacity: .55; cursor: default; }
+
 /* Primary actions and the main balance card carry the 01 purple gradient. */
 html:not(.theme-dark) .dashboard-page :is(.primary, .category-save, .save-button, .save-note, .desktop-add-note, .add-note, .continue-button) {
   border-color: #7144ca;

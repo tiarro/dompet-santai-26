@@ -169,9 +169,8 @@ onBeforeUnmount(closeEditor)
       <span class="material-symbols-outlined" aria-hidden="true">warning</span>
       <div><strong>{{ t("Perhatian") }}</strong><p>{{ t("Anggaran membantu memantau pengeluaran dan tidak mengurangi saldo dompet. Batas yang terlewati akan diberi peringatan.") }}</p></div>
     </aside>
-    <div class="period-row">
+    <div v-if="!detail" class="period-row">
       <label for="budget-period">{{ t("Periode") }} <BudgetMonthInput id="budget-period" v-model="month" /></label>
-
     </div>
     <p v-if="error" class="error" role="alert">{{ t(error) }}</p>
     <p v-else-if="!ready" role="status">{{ t("Memuat anggaran dan catatan...") }}</p>
@@ -180,7 +179,13 @@ onBeforeUnmount(closeEditor)
       <template v-if="detail">
         <button class="text-button back" @click="selected = ''"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>{{ t("Semua anggaran") }}</button>
         <section id="notification-budget-detail" class="detail-card" tabindex="-1">
-          <div class="section-title"><div class="category-title"><span class="category-icon material-symbols-outlined" aria-hidden="true">{{ detail.icon }}</span><div><h3>{{ categoryLabel(detail) }}</h3><p>{{ monthLabel }}</p></div></div><span class="status" :class="detail.status!">{{ t(budgetStatusLabels[detail.status!]) }}</span></div>
+          <div class="section-title">
+            <div class="category-title">
+              <span class="category-icon material-symbols-outlined" aria-hidden="true">{{ detail.icon }}</span>
+              <h3>{{ categoryLabel(detail) }}</h3>
+            </div>
+            <span class="status" :class="detail.status!">{{ t(budgetStatusLabels[detail.status!]) }}</span>
+          </div>
           <div class="metrics detail-metrics">
             <div><span>{{ t("Batas anggaran") }}</span><strong>{{ formatRupiah(detail.limit) }}</strong></div>
             <div><span>{{ t("Terpakai") }}</span><strong>{{ formatRupiah(detail.spent) }}</strong></div>
@@ -193,9 +198,9 @@ onBeforeUnmount(closeEditor)
         </section>
         <section class="history-transactions history-transactions--static transactions" aria-labelledby="budget-expense-title">
           <header class="list-heading">
-            <h3 id="budget-expense-title">
+            <h3 id="budget-expense-title" class="budget-expense-title">
               <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
-              {{ t("Pengeluaran pada Kategori") }} {{ categoryLabel(detail) }} {{ monthLabel }}
+              {{ t('Pengeluaran {category} untuk {period}', { category: categoryLabel(detail), period: monthLabel }) }}
             </h3>
           </header>
           <ul v-if="detail.transactions.length" class="history-list" :aria-label="t('Daftar pengeluaran')">
@@ -231,7 +236,7 @@ onBeforeUnmount(closeEditor)
             :page-size="pageSize"
             :total="detail.transactions.length"
             item-label=""
-            :navigation-label="'Halaman pengeluaran ' + monthLabel"
+            navigation-label="Halaman pengeluaran"
             @change="expensePage = $event"
           />
         </section>
@@ -285,10 +290,25 @@ onBeforeUnmount(closeEditor)
           navigation-label="Halaman anggaran per kategori"
           @change="categoryPage = $event"
         />
-        <section v-if="summary.unbudgeted.length" class="unbudgeted">
-          <div class="section-title"><h3>{{ t("Pengeluaran tanpa anggaran") }}</h3><strong>{{ formatRupiah(summary.unbudgetedSpent) }}</strong></div>
-          <p class="muted">{{ t("Pengeluaran ini belum masuk ringkasan anggaran di atas.") }}</p>
-          <div v-for="item in summary.unbudgeted" :key="item.id" class="unbudgeted-row"><span>{{ categoryLabel(item) }}</span><strong>{{ formatRupiah(item.spent) }}</strong><button class="secondary" @click="openEditor(item.id)">{{ t("Atur Anggaran") }}<span class="sr-only"> {{ categoryLabel(item) }}</span></button></div>
+        <section v-if="summary.unbudgeted.length" class="history-transactions history-transactions--static unbudgeted" aria-labelledby="budget-unallocated-title">
+          <header class="list-heading">
+            <h3 id="budget-unallocated-title">
+              <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
+              {{ t("Pengeluaran tanpa anggaran") }}
+            </h3>
+            <strong class="transaction-amount unbudgeted-total">{{ formatRupiah(summary.unbudgetedSpent) }}</strong>
+          </header>
+          <p class="muted unbudgeted-description">{{ t("Pengeluaran ini belum masuk ringkasan anggaran di atas.") }}</p>
+          <ul class="history-list">
+            <li v-for="item in summary.unbudgeted" :key="item.id" class="history-row unbudgeted-row">
+              <span class="transaction-icon material-symbols-outlined" aria-hidden="true">{{ item.icon }}</span>
+              <div class="transaction-copy"><strong>{{ categoryLabel(item) }}</strong></div>
+              <div class="transaction-values"><strong class="transaction-amount">{{ formatRupiah(item.spent) }}</strong></div>
+              <button class="secondary unbudgeted-action" type="button" @click="openEditor(item.id)">
+                {{ t("Atur Anggaran") }}<span class="sr-only"> {{ categoryLabel(item) }}</span>
+              </button>
+            </li>
+          </ul>
         </section>
       </template>
     </template>
@@ -441,21 +461,24 @@ input, select { width: 100%; box-sizing: border-box; min-height: 2.8rem; padding
 .empty-state { margin-top: 1rem; padding: 2.75rem 1rem; text-align: center; border: 1px dashed var(--line); border-radius: 1rem; background: var(--surface); }
 .empty-state > .material-symbols-outlined { color: var(--teal); font-size: 2.75rem; margin-bottom: 1rem; }
 .empty-state p { margin: .75rem 0 1.25rem; color: var(--muted); font-size: .85rem; line-height: 1.7; }
-.unbudgeted { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
 .transactions { min-height: 25rem; }
+.budget-expense-title { overflow-wrap: anywhere; }
 .muted { color: var(--muted); font-size: .8rem; line-height: 1.6; }
-.unbudgeted > p { margin-top: .5rem; }
-.unbudgeted-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding-top: 1rem; margin-top: 1rem; border-top: 1px solid var(--line); font-size: .8rem; }
-.unbudgeted-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.unbudgeted > .list-heading { flex-wrap: wrap; }
+.unbudgeted-total { margin-inline-start: auto; color: var(--teal-dark); text-align: end; overflow-wrap: anywhere; }
+.unbudgeted-description { margin: 0; padding: 0 var(--history-list-gutter) .8rem; }
+.unbudgeted .unbudgeted-row { grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content) auto; }
+.unbudgeted-row:last-child { border-bottom: 0; }
+.unbudgeted-action { position: relative; border-color: color-mix(in srgb, var(--teal) 30%, var(--line)); color: var(--teal-dark); background: var(--teal-soft); }
+.unbudgeted-action:hover { border-color: var(--teal); }
 .footnote { margin: 1.5rem 0 0; color: var(--muted); font-size: .73rem; line-height: 1.7; }
 .error { color: var(--danger); }
 .success { margin-bottom: 1rem; color: var(--teal); font-size: .8rem; }
 .text-button.back { margin-bottom: .75rem; padding-inline: .75rem; }
 .text-button.back > .material-symbols-outlined { font-size: 1rem; }
 .detail-card { padding: 1.5rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
-.category-title > div { min-width: 0; overflow-wrap: anywhere; }
+.category-title h3 { min-width: 0; overflow-wrap: anywhere; }
 .category-title { min-width: 0; display: flex; align-items: center; gap: .8rem; }
-.category-title p { margin-top: .3rem; color: var(--muted); font-size: .75rem; }
 .detail-metrics { margin-top: 1.5rem; }
 .detail-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.2rem; }
 .detail-card > .muted { margin-top: .75rem; }
@@ -479,9 +502,9 @@ html.theme-dark .primary { border-color: var(--teal); }
   .page-heading__main { align-items: flex-start; flex-direction: column; gap: 1rem; }
   .page-heading__main > .primary { width: 100%; }
   :is(.page-heading__main p, .budget-warning, .period-row label, .empty-state p, .unbudgeted > .muted, .transactions .history-empty p) { font-size: .75rem; }
-  :is(.section-title h3, .empty-state h3, .transactions > .list-heading h3) { font-size: .875rem; }
-  :is(.unbudgeted-row, .transactions .transaction-copy > strong, .transactions .transaction-amount) { font-size: .8125rem; }
-  :is(.section-title > .muted, .category-title p, .detail-card .wallet-preference, .transactions .history-day, .transactions .transaction-copy > span, .expense-receipt) { font-size: .6875rem; }
+  :is(.section-title h3, .empty-state h3, .transactions > .list-heading h3, .unbudgeted > .list-heading h3) { font-size: .875rem; }
+  :is(.unbudgeted, .transactions) :is(.transaction-copy > strong, .transaction-amount) { font-size: .8125rem; }
+  :is(.section-title > .muted, .detail-card .wallet-preference, .transactions .history-day, .transactions .transaction-copy > span, .expense-receipt) { font-size: .6875rem; }
   .period-row { align-items: flex-start; flex-direction: column; gap: .75rem; }
   .metrics { grid-template-columns: 1fr; gap: .7rem; }
   .summary-metrics > div { padding: 1rem; }
@@ -490,8 +513,8 @@ html.theme-dark .primary { border-color: var(--teal); }
   .detail-card { padding: 1rem; }
   .detail-metrics { grid-template-columns: 1fr 1fr; }
   .detail-metrics strong { font-size: 1.15rem; }
-  .unbudgeted > .section-title { align-items: flex-start; flex-direction: column; }
-  .unbudgeted-row .secondary { width: 100%; }
+  .unbudgeted .unbudgeted-row { grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content); }
+  .unbudgeted-action { grid-area: 1 / 3 / 3; padding-inline: .65rem; font-size: .75rem; }
 }
 </style>
 

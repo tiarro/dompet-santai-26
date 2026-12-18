@@ -3,6 +3,12 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export interface Database {
   public: {
     Tables: {
+      assistant_telegram_accounts: {
+        Row: { user_id: string; telegram_user_id: string | null; pending_telegram_user_id: string | null; pending_account: string | null; challenge_hash: string | null; expires_at: string | null; timezone: string; language: 'id' | 'en' }
+        Insert: Partial<Database['public']['Tables']['assistant_telegram_accounts']['Row']> & { user_id: string }
+        Update: Partial<Database['public']['Tables']['assistant_telegram_accounts']['Row']>
+        Relationships: []
+      }
       push_subscriptions: {
         Row: { id: string; user_id: string; endpoint: string; p256dh: string; auth: string; timezone: string; last_test_at: string | null; created_at: string }
         Insert: Partial<Database['public']['Tables']['push_subscriptions']['Row']> & { user_id: string; endpoint: string; p256dh: string; auth: string; timezone: string }

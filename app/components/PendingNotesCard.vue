@@ -44,8 +44,15 @@ watch(owner, () => { editor.value?.close(); selected.value = undefined; deleting
     <CardPagination :items="items" :label="t('Catatan Tertunda')" :reset-key="owner" v-slot="{ items: entries }">
       <ul class="pending-list"><li v-for="item in entries" :key="item.key">
         <div class="pending-copy"><span class="pending-status" :class="{ blocked: item.status === 'blocked' }">{{ item.lease && running ? t('Menyinkronkan') : item.status === 'blocked' ? t('Perlu diperbaiki') : t('Menunggu sinkronisasi') }}</span><h3>{{ item.note.description || categoryLabel(catalog[item.note.type].find(category => category.id === item.note.category)) }}</h3><p>{{ item.note.type === 'income' ? t('Pemasukan') : t('Pengeluaran') }} · {{ formatRupiah(item.note.amount) }} · {{ item.note.date }} · {{ t(noteAccounts.find(account => account.id === item.note.account)?.label) }}</p><p v-if="item.error" class="pending-error">{{ t(item.error) }}</p><p v-if="item.attemptedFingerprint" class="pending-hint">{{ t("Pengiriman sebelumnya sedang diperiksa. Sinkronkan untuk memastikan transaksi tidak tercatat dua kali sebelum mengubah atau menghapusnya.") }}</p></div>
-        <div class="pending-actions"><button type="button" :disabled="!canChangePending(item) || running || !cloud.ready.value" @click="edit(item)">{{ t("Perbaiki") }}</button><button type="button" :disabled="!canChangePending(item) || running" @click="deleting = item.key">{{ t("Hapus") }}</button></div>
-        <div v-if="deleting === item.key" class="pending-discard" role="alert"><p>{{ t("Hapus catatan yang belum tersinkron ini dari perangkat?") }}</p><button type="button" :disabled="running" @click="remove(item)">{{ t("Ya, hapus catatan tertunda") }}</button><button type="button" @click="deleting = ''">{{ t("Batal") }}</button></div>
+        <div class="pending-actions">
+          <button type="button" :disabled="!canChangePending(item) || running || !cloud.ready.value" @click="edit(item)">{{ t("Perbaiki") }}</button>
+          <button class="note-delete-button" type="button" :disabled="!canChangePending(item) || running" @click="deleting = item.key">{{ t("Hapus") }}</button>
+        </div>
+        <div v-if="deleting === item.key" class="pending-discard" role="alert">
+          <p>{{ t("Hapus catatan yang belum tersinkron ini dari perangkat?") }}</p>
+          <button class="note-delete-button note-delete-confirm" type="button" :disabled="running" @click="remove(item)">{{ t("Ya, hapus catatan tertunda") }}</button>
+          <button type="button" @click="deleting = ''">{{ t("Batal") }}</button>
+        </div>
       </li></ul>
     </CardPagination>
     <AddNoteDialog ref="editor" pending-mode :catalog="catalog" :save-category="saveCategory" :categories-ready="cloud.ready.value" :ready="cloud.ready.value" :save="pending.enqueue" :update="saveEdit" :accounts="accounts" :budgets="cloud.data.value.budgets" :budgets-ready="cloud.ready.value" :notes="cloud.data.value.notes" :transfers="cloud.data.value.savings.movements" :openings="cloud.data.value.settings.openingBalances" :active-accounts="cloud.data.value.settings.activeAccounts" @updated="updated" />

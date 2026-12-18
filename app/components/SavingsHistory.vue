@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="history-transactions savings-history" aria-labelledby="savings-history-title">
     <header class="list-heading">
-      <h3 id="savings-history-title"><span class="material-symbols-outlined" aria-hidden="true">list_alt</span>{{ t('Riwayat tabungan') }}</h3>
+      <h3 id="savings-history-title"><span class="material-symbols-outlined" aria-hidden="true">list_alt</span>{{ t('Riwayat Tabungan') }}</h3>
       <div class="history-controls">
         <div class="history-goal-filter">
           <select ref="goalFilter" v-model="goalId" :aria-label="t('Riwayat target')" :disabled="!ready">

@@ -50,6 +50,7 @@ html .dashboard-page .desktop-sidebar__nav { gap: var(--space-small); }
     padding: var(--space-content) var(--page-gutter);
     border-radius: 0;
   }
+  html .dashboard-page .desktop-sidebar__profile { padding-block: .75rem; }
   html .dashboard-page .desktop-sidebar__item--active { padding-left: calc(var(--page-gutter) - .25rem); }
 }
 
